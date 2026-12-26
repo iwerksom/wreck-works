@@ -1,0 +1,127 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { fillCommand, parseUnits, stepStatus, unitStates } from "../lib/units.js";
+import { claimJob, finishJob, queueUnitGates, queueUnitList, resetStep } from "../lib/jobs.js";
+
+// Levels, not clips: nothing here may depend on what a unit is.
+const project = { id: "p", root: "/p" };
+const step = { id: "maps", units: "list", gate: { unit_cmd: "check {world} {level}" } };
+const unit = (level, status = "made", version = "v1") =>
+  ({ id: `ice/${level}`, status, labels: { world: "ice", level }, ...(status === "made" ? { version } : {}) });
+const listing = (...units) => JSON.stringify({ format: 1, units });
+const fresh = () => ({ steps: {}, jobs: [], nextJobId: 1 });
+
+// A worker: runs every queued job. `now` is the list on disk, `judge` the gate.
+function work(db, now, judge = () => 0) {
+  const ran = [];
+  for (let job; (job = claimJob(db, project)); ) {
+    ran.push(job.unitId || job.kind);
+    const exitCode = job.kind === "units" ? 0 : judge(job);
+    finishJob(db, job, { status: exitCode ? "failed" : "done", exitCode, output: job.kind === "units" ? now() : "" });
+  }
+  return ran;
+}
+function read(...units) {
+  const db = fresh();
+  queueUnitList(db, project, step);
+  work(db, () => listing(...units));
+  return db;
+}
+const statuses = db => Object.values(unitStates(step, db)).map(s => s.status);
+
+test("the list is refused when it can't be trusted", () => {
+  for (const [text, why] of [
+    ["Traceback", /did not print JSON/], ['{"format":2,"units":[]}', /format/], ['{"format":1}', /"units"/],
+    [listing(unit("a"), unit("a")), /twice/], [listing(unit("a", "done")), /unknown status/],
+    ['{"format":1,"units":[{"id":"a","status":"made"}]}', /no version/],
+  ]) assert.throws(() => parseUnits(text), why);
+});
+
+test("unknown fields are ignored", () => {
+  assert.equal(parseUnits('{"format":1,"new":1,"units":[{"id":"a","status":"missing","new":2}]}').units.length, 1);
+});
+
+test("labels fill in the command, and nothing else gets into the shell", () => {
+  assert.equal(fillCommand("x {a} ${HOME} {b}", { a: "lee", b: "throw_1-2" }), "x lee ${HOME} throw_1-2");
+  for (const bad of ["a b", "a;b", "$(x)", "`x`", "--samples", "", "a\n", 3, null]) assert.throws(() => fillCommand("x {a}", { a: bad }));
+  assert.throws(() => fillCommand("x {toString}", {}), /no label/);
+});
+
+test("missing and waiting units hold nothing up, and have no gate", () => {
+  const db = read(unit("a"), unit("b", "missing"), unit("c", "waiting"));
+  assert.equal(stepStatus(step, db), "todo");
+  assert.deepEqual(queueUnitGates(db, project, step, { units: "due" }).map(j => j.unitId), ["ice/a"]);
+  work(db, () => listing(unit("a"), unit("b", "missing"), unit("c", "waiting")));
+  assert.deepEqual(statuses(db), ["passed", "missing", "waiting"]);
+  assert.equal(stepStatus(step, db), "passed");
+  assert.throws(() => queueUnitGates(db, project, step, { unitId: "ice/b" }), /nothing to judge/);
+});
+
+test("one failure fails the step, and only that unit", () => {
+  const all = [unit("a"), unit("b")], db = read(...all);
+  queueUnitGates(db, project, step, { units: "due" });
+  const ran = work(db, () => listing(...all), j => (j.unitId === "ice/b" ? 1 : 0));
+  assert.deepEqual(ran, ["units", "ice/a", "ice/b", "units"]);
+  assert.deepEqual(statuses(db), ["passed", "failed"]);
+  assert.equal(stepStatus(step, db), "failed");
+  assert.equal(queueUnitGates(db, project, step, { units: "due" }).length, 0);
+  assert.equal(queueUnitGates(db, project, step, { units: "all" }).length, 2);
+});
+
+test("a new version puts a passed unit out of date", () => {
+  const db = read(unit("a"));
+  queueUnitGates(db, project, step, { units: "due" });
+  work(db, () => listing(unit("a")));
+  assert.equal(stepStatus(step, db), "passed");
+  queueUnitList(db, project, step);
+  work(db, () => listing(unit("a", "made", "v2")));
+  assert.deepEqual(statuses(db), ["outdated"]);
+  assert.equal(stepStatus(step, db), "outdated");
+});
+
+test("a file replaced while its gate runs is not passed", () => {
+  const db = read(unit("a"));
+  let version = "v1";
+  queueUnitGates(db, project, step, { unitId: "ice/a" });
+  work(db, () => listing(unit("a", "made", version)), () => { version = "v2"; return 0; });
+  assert.deepEqual(statuses(db), ["outdated"]);
+});
+
+test("a gate records the version read just before it, not the one on the board", () => {
+  const db = read(unit("a"));
+  queueUnitGates(db, project, step, { unitId: "ice/a" });
+  work(db, () => listing(unit("a", "made", "v2")));
+  assert.deepEqual(statuses(db), ["passed"]);
+});
+
+test("a unit that disappears before its gate runs is skipped", () => {
+  const db = read(unit("a"));
+  queueUnitGates(db, project, step, { unitId: "ice/a" });
+  assert.deepEqual(work(db, () => listing(unit("a", "missing"))), ["units", "units"]);
+  assert.deepEqual(statuses(db), ["missing"]);
+});
+
+test("a list that can't be read fails the step but keeps the last one", () => {
+  const db = read(unit("a"));
+  queueUnitList(db, project, step);
+  work(db, () => "Traceback");
+  assert.equal(stepStatus(step, db), "failed");
+  assert.equal(db.units.maps.units.length, 1);
+  assert.match(db.units.maps.error, /JSON/);
+});
+
+test("one bad label queues nothing", () => {
+  const db = read(unit("a"), unit("b c"));
+  const jobs = db.jobs.length;
+  assert.throws(() => queueUnitGates(db, project, step, { units: "due" }), /can't be used/);
+  assert.equal(db.jobs.length, jobs);
+});
+
+test("reset forgets the results and drops a job left by a stopped worker", () => {
+  const db = read(unit("a"));
+  queueUnitGates(db, project, step, { unitId: "ice/a" });
+  claimJob(db, project);                       // the worker stops here
+  resetStep(db, step);
+  assert.deepEqual(statuses(db), ["todo"]);
+  assert.equal(queueUnitGates(db, project, step, { unitId: "ice/a" }).length, 1);
+});

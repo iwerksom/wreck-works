@@ -20,16 +20,17 @@ async function api(p, opts) {
   return res.json();
 }
 
-function runCmd(cmd, cwd, onLog) {
+function runCmd(cmd, cwd, onLog, { stdoutToLog = true } = {}) {
   return new Promise(resolve => {
     const child = spawn("bash", ["-lc", cmd], { cwd, env: process.env });
     let buf = "";
+    const out = [];   // the whole stdout; the log is cut into pieces and mixed with stderr
     const flush = () => { if (buf) { onLog(buf); buf = ""; } };
     const timer = setInterval(flush, 1500);
-    child.stdout.on("data", d => { buf += d.toString(); });
+    child.stdout.on("data", d => { if (stdoutToLog) buf += d.toString(); out.push(d); });
     child.stderr.on("data", d => { buf += d.toString(); });
-    child.on("close", code => { clearInterval(timer); flush(); resolve(code); });
-    child.on("error", err => { clearInterval(timer); onLog("spawn error: " + err.message + "\n"); resolve(127); });
+    child.on("close", code => { clearInterval(timer); flush(); resolve({ code, stdout: Buffer.concat(out).toString("utf8") }); });
+    child.on("error", err => { clearInterval(timer); onLog("spawn error: " + err.message + "\n"); resolve({ code: 127, stdout: "" }); });
   });
 }
 
@@ -64,8 +65,9 @@ async function loop() {
     console.log(`\n[worker] job #${job.id} (${job.projectId || "?"}/${job.stepId}) in ${job.cwd}`);
     console.log(`         ${job.cmd}`);
     await post({ log: `$ cd ${job.cwd}\n$ ${job.cmd}\n` });
-    const code = await runCmd(job.cmd, job.cwd, log => post({ log }).catch(() => {}));
-    await post({ status: code === 0 ? "done" : "failed", exitCode: code, log: `\n[exit ${code}]\n` });
+    const listing = job.kind === "units";   // its output is data for the board, not something to read in a log
+    const { code, stdout } = await runCmd(job.cmd, job.cwd, log => post({ log }).catch(() => {}), { stdoutToLog: !listing });
+    await post({ status: code === 0 ? "done" : "failed", exitCode: code, log: `\n[exit ${code}]\n`, ...(listing ? { output: stdout } : {}) });
     console.log(`[worker] job #${job.id} finished, exit ${code}`);
   }
 }

@@ -1,0 +1,86 @@
+// A step with many units: one status per clip, map or level instead of one for
+// the whole game. The game lists its units through a command (`units` in
+// pipeline.json, format in docs/PIPELINE-SCHEMA.md); the panel knows only ids,
+// labels and versions, never what a unit is.
+//
+// Pure on purpose: no files, no Next imports, so it can be tested directly.
+//
+// Where things are kept in a project's db:
+//   db.units[stepId]       { units, unmatched, readAt, error }  the last list read
+//   db.unitResults[stepId] { [unitId]: { status, version, jobId, at } }
+//   db.jobs                a job with a unitId is that unit's gate
+
+export const UNIT_STATUSES = ["missing", "waiting", "made"];
+const ACTIVE = new Set(["queued", "running"]);
+
+export const hasUnits = step => Boolean(step.units);
+export const isActive = job => ACTIVE.has(job.status);
+
+// The command's output -> { units, unmatched }. Throws with a reason the
+// operator can act on: a half-understood list would show wrong statuses.
+export function parseUnits(text) {
+  let raw;
+  try {
+    raw = JSON.parse(text);
+  } catch (e) {
+    throw new Error(`the units command did not print JSON: ${e.message}`);
+  }
+  if (!raw || raw.format !== 1) throw new Error(`unknown units format: ${raw && raw.format} (expected 1)`);
+  if (!Array.isArray(raw.units)) throw new Error('the units command printed no "units" list');
+  const seen = new Set();
+  for (const u of raw.units) {
+    if (!u || typeof u.id !== "string" || !u.id) throw new Error("a unit has no id");
+    if (seen.has(u.id)) throw new Error(`unit ${u.id} is listed twice`);
+    seen.add(u.id);
+    if (!UNIT_STATUSES.includes(u.status)) throw new Error(`unit ${u.id} has unknown status "${u.status}"`);
+    if (u.status === "made" && (typeof u.version !== "string" || !u.version)) {
+      throw new Error(`unit ${u.id} is made but has no version`);
+    }
+  }
+  return { units: raw.units, unmatched: Array.isArray(raw.unmatched) ? raw.unmatched : [] };
+}
+
+// "gate.py {character} {move}" + labels -> the command for one unit. It ends up
+// in `bash -lc`, so a value may hold only letters, digits, _ and -, and may not
+// start with - or it would be read as an option. ${VAR} is left to the shell.
+export function fillCommand(template, labels = {}) {
+  return template.replace(/(?<!\$)\{([A-Za-z_][\w-]*)\}/g, (_, name) => {
+    if (!Object.hasOwn(labels, name)) throw new Error(`the unit has no label "${name}"`);
+    const value = labels[name];
+    if (typeof value !== "string" || !/^[A-Za-z0-9_][A-Za-z0-9_-]*$/.test(value)) {
+      throw new Error(`label ${name} = ${JSON.stringify(value)} can't be used in a command`);
+    }
+    return value;
+  });
+}
+
+// { [unitId]: { status, jobId } }. The tool says what exists; for a made unit
+// the gate's result counts, but only for the version it was given.
+export function unitStates(step, db) {
+  const list = (db.units || {})[step.id];
+  const results = (db.unitResults || {})[step.id] || {};
+  const active = {};
+  for (const j of db.jobs) if (j.stepId === step.id && j.unitId && isActive(j)) active[j.unitId] = j;
+  const out = {};
+  for (const u of list ? list.units : []) {
+    const r = Object.hasOwn(results, u.id) ? results[u.id] : null;
+    const job = Object.hasOwn(active, u.id) ? active[u.id] : null;
+    let status = u.status;
+    if (job) status = job.status;
+    else if (u.status === "made") status = !r ? "todo" : r.version !== u.version ? "outdated" : r.status;
+    out[u.id] = { status, jobId: job ? job.id : r ? r.jobId : null };
+  }
+  return out;
+}
+
+// One status for the whole step, so depends_on keeps working. Units that don't
+// exist yet are counted on the board but hold nothing up.
+export function stepStatus(step, db) {
+  const list = (db.units || {})[step.id];
+  if (!list) return "todo";
+  if (list.error) return "failed";
+  const all = Object.values(unitStates(step, db)).map(s => s.status);
+  const made = all.filter(s => !["missing", "waiting"].includes(s));
+  for (const s of ["running", "queued", "failed", "outdated"]) if (made.includes(s)) return s;
+  return made.length && made.every(s => s === "passed") ? "passed" : "todo";
+}

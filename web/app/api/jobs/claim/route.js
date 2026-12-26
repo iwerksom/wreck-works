@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { update } from "../../../../lib/store";
 import { listProjects, getProject } from "../../../../lib/projects";
+import { claimJob } from "../../../../lib/jobs";
 import { markWorkerSeen } from "../../../../lib/presence";
 
 export const dynamic = "force-dynamic";
@@ -20,19 +21,7 @@ export async function POST(req) {
   }
   for (const project of scope) {
     let claimed = null;
-    update(project, db => {
-      const job = db.jobs.find(j => j.status === "queued");
-      if (job) {
-        job.status = "running";
-        job.claimed = Date.now();
-        job.projectId = job.projectId || project.id;
-        job.cwd = job.cwd || project.root;
-        const st = db.steps[job.stepId] || {};
-        st.status = "running";
-        db.steps[job.stepId] = st;
-        claimed = job;
-      }
-    });
+    update(project, db => { claimed = claimJob(db, project); });
     if (claimed) return NextResponse.json({ job: claimed });
   }
   return NextResponse.json({ job: null });

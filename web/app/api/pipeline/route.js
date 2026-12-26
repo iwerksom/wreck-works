@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { loadPipeline } from "../../../lib/pipeline";
 import { readDb } from "../../../lib/store";
 import { projectFrom } from "../../../lib/projects";
+import { hasUnits, stepStatus, unitStates } from "../../../lib/units";
 import { workerLastSeen } from "../../../lib/presence";
 
 export const dynamic = "force-dynamic";
@@ -23,22 +24,27 @@ export async function GET(req) {
     );
   }
   const db = readDb(project);
+  // A step with units has no status of its own: it follows from its units.
+  const statusOf = s => (hasUnits(s) ? stepStatus(s, db) : (db.steps[s.id] || {}).status || "todo");
+  const own = Object.fromEntries(pipeline.steps.map(s => [s.id, statusOf(s)]));
   const status = {};
+  const units = {};
   for (const s of pipeline.steps) {
     const st = db.steps[s.id] || {};
-    const depsPassed = s.depends_on.every(d => (db.steps[d] || {}).status === "passed");
     status[s.id] = {
       worker: st.worker || (s.automated ? "auto" : "llm"),
-      status: st.status || "todo",
+      status: own[s.id],
       note: st.note || null,
-      lastJobId: st.lastJobId || null,
-      ready: depsPassed,
+      lastJobId: hasUnits(s) ? null : st.lastJobId || null,
+      ready: s.depends_on.every(d => own[d] === "passed"),
     };
+    if (hasUnits(s)) units[s.id] = { ...((db.units || {})[s.id] || { units: [], unmatched: [], readAt: null }), states: unitStates(s, db) };
   }
   return NextResponse.json({
     project: { id: project.id, name: project.name, root: project.root },
     pipeline,
     status,
+    units,
     workerSeen: workerLastSeen(),
   });
 }

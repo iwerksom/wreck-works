@@ -57,6 +57,9 @@ button { font-family: inherit; cursor: pointer; }
 .dot.queued, .dot.running { background: var(--gold); animation: pulse 1.1s infinite; }
 .dot.passed { background: var(--teal); }
 .dot.failed { background: var(--red); }
+.dot.outdated { background: transparent; border: 2px solid var(--gold); }
+.dot.missing { background: transparent; border: 1px solid var(--dim); }
+.dot.waiting { background: var(--purple); }
 .dot.review { background: var(--purple); }
 @keyframes pulse { 50% { opacity: 0.35; } }
 .card .name { font-weight: 600; font-size: 13px; }
@@ -78,7 +81,7 @@ button { font-family: inherit; cursor: pointer; }
 .drawer .status { font-family: var(--mono); font-size: 11px; letter-spacing: 2px; }
 .status.passed { color: var(--teal); } .status.failed { color: var(--red); }
 .status.review { color: var(--purple); } .status.running, .status.queued { color: var(--gold); }
-.status.todo { color: var(--muted); }
+.status.todo { color: var(--muted); } .status.outdated { color: var(--gold); }
 .sect { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; }
 .sect h4 { font-family: var(--mono); font-size: 9px; letter-spacing: 2px; color: var(--dim); margin-bottom: 6px; }
 .sect p, .sect li { font-size: 12.5px; line-height: 1.55; color: var(--muted); }
@@ -219,3 +222,21 @@ ul.legend li { display: flex; align-items: center; gap: 9px; font-size: 12px; }
 }
 .modalfoot .hint { margin: 0; flex: 1 1 260px; }
 .modalfoot .spacer { flex: 1; }
+
+/* ---- units: one status per clip, map or level ------------------------- */
+
+.card .count { font-size: 11px; color: var(--muted); margin-top: 7px; }
+.units summary { cursor: pointer; font-size: 12.5px; color: var(--muted); }
+.units summary b { color: var(--ink); margin-right: 6px; }
+.units .bad { color: var(--red); }
+.unit {
+  display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 4px; text-align: left;
+  background: none; border: 0; border-top: 1px solid var(--line); color: var(--ink); font-size: 12.5px;
+}
+.units summary + div .unit { margin-top: 8px; }
+.unit:hover, .unit.sel { background: rgba(185, 138, 255, 0.08); }
+.unit .name { flex: 1; }
+.unit .word { color: var(--muted); font-size: 11px; }
+.unitbody { padding: 6px 4px 12px 22px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.unitbody .log { width: 100%; }
+.uniterr { color: var(--red); font-size: 12px; line-height: 1.5; }

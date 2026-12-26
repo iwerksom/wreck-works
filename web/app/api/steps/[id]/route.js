@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { update } from "../../../../lib/store";
+import { loadPipeline } from "../../../../lib/pipeline";
+import { resetStep } from "../../../../lib/jobs";
 import { projectFrom } from "../../../../lib/projects";
 
 export const dynamic = "force-dynamic";
@@ -23,11 +25,12 @@ export async function POST(req, { params }) {
   const { id } = await params;
   const project = projectFrom(req);
   const { action, note = "" } = await req.json();
+  const step = action === "reset" ? loadPipeline(project).steps.find(s => s.id === id) : null;
   update(project, db => {
     const st = db.steps[id] || {};
     if (action === "review_pass") { st.status = "passed"; st.note = note; }
     if (action === "review_fail") { st.status = "failed"; st.note = note; }
-    if (action === "reset") { st.status = "todo"; st.note = null; }
+    if (action === "reset") { st.status = "todo"; st.note = null; if (step) resetStep(db, step); }
     db.steps[id] = st;
   });
   return NextResponse.json({ ok: true });

@@ -43,6 +43,9 @@ jobs:
           test -d ../ghost-in-the-wreck || { echo "sibling game repo missing"; exit 1; }
           test -f projects.json         || { echo "projects.json missing"; exit 1; }
 
+      - name: test the panel
+        run: npm test
+
       # The claim the docs have been carrying unverified since day one.
       # No ANTHROPIC_API_KEY is set: the panel must build without it, and only
       # RUN LLM STEP may fail at runtime for want of it.
