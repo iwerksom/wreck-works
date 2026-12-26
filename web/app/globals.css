@@ -240,3 +240,21 @@ ul.legend li { display: flex; align-items: center; gap: 9px; font-size: 12px; }
 .unitbody { padding: 6px 4px 12px 22px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .unitbody .log { width: 100%; }
 .uniterr { color: var(--red); font-size: 12px; line-height: 1.5; }
+
+/* a unit's sheet, played. Mid-grey, so dark clothes and cut edges both show. */
+.player { width: 100%; display: flex; flex-direction: column; gap: 7px; }
+.player canvas {
+  align-self: center; max-width: 100%; max-height: 420px; background: #6f7480;
+  border-radius: 6px; outline: 3px solid transparent;
+}
+.player canvas.marked { outline-color: var(--gold); }
+.playrow { display: flex; align-items: center; gap: 6px; }
+.frameno { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-left: 4px; }
+.frameno b { color: var(--gold); }
+.player input { width: 100%; accent-color: var(--purple); }
+.marks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+.marks button {
+  background: none; border: 1px solid rgba(255, 215, 106, 0.4); border-radius: 9px; color: var(--gold);
+  font-family: var(--mono); font-size: 10px; padding: 3px 8px;
+}
+.marks button.on { background: rgba(255, 215, 106, 0.2); }

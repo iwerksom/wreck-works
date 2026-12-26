@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Player from "./player";
 
 // The units of one step: a status per clip, map or level, under a heading per
 // value of the step's `group_by` label. What a unit is, only the game knows.
@@ -13,7 +14,7 @@ export function countUnits(list) {
   return { all: all.length, made, passed: all.filter(s => s === "passed").length, failed: all.filter(s => s === "failed").length };
 }
 
-export default function Units({ step, list, q, refresh }) {
+export default function Units({ step, list, project, q, refresh }) {
   const [sel, setSel] = useState(null);
   const [job, setJob] = useState(null);
   const [err, setErr] = useState(null);
@@ -86,6 +87,10 @@ export default function Units({ step, list, q, refresh }) {
                   {open && (
                     <div className="unitbody">
                       {u.message && <p>{u.message}</p>}
+                      {u.view && EXISTS(s.status) && (
+                        <Player key={u.version} view={u.view} title={u.title || u.id}
+                          src={`/api/picture?${new URLSearchParams({ project, step: step.id, unit: u.id })}`} />
+                      )}
                       {EXISTS(s.status) && step.gate.unit_cmd && (
                         <button className="btn" disabled={s.status === "running" || s.status === "queued"} onClick={() => send({ kind: "gate", unitId: u.id })}>RUN GATE</button>
                       )}

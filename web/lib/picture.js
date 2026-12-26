@@ -1,0 +1,33 @@
+// Reading a picture out of a game's folder for the board.
+//
+// The panel never serves a path that a request names. It serves the file of a
+// unit that the game itself listed, and even then only a picture that really
+// is inside the game's folder: a list is only the output of a script.
+import fs from "fs";
+import path from "path";
+
+const starts = (buf, at, text) => buf.toString("latin1", at, at + text.length) === text;
+function typeOf(buf) {
+  if (starts(buf, 0, "\x89PNG\r\n\x1a\n")) return "image/png";
+  if (starts(buf, 0, "RIFF") && starts(buf, 8, "WEBP")) return "image/webp";
+  return null;
+}
+
+export function readPicture(root, file) {
+  if (typeof file !== "string" || !file) throw new Error("the unit has no picture");
+  let real;
+  try {
+    real = fs.realpathSync(path.resolve(root, file)); // follows links, so a link can't lead out
+  } catch {
+    throw new Error(`${file} does not exist`);
+  }
+  const rel = path.relative(fs.realpathSync(root), real);
+  if (!rel || rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel)) {
+    throw new Error(`${file} is outside the game's folder`);
+  }
+  if (!fs.statSync(real).isFile()) throw new Error(`${file} is not a file`);
+  const body = fs.readFileSync(real);
+  const type = typeOf(body);
+  if (!type) throw new Error(`${file} is not a PNG or WebP picture`);
+  return { body, type };
+}

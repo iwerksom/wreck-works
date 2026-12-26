@@ -259,7 +259,7 @@ export default function Factory() {
               <button className="btn ghost" onClick={() => resetStep(step.id)}>RESET</button>
             </div>
 
-            {units[step.id] && <Units key={proj + "/" + step.id} step={step} list={units[step.id]} q={q} refresh={refresh} />}
+            {units[step.id] && <Units key={proj + "/" + step.id} step={step} list={units[step.id]} project={data.project.id} q={q} refresh={refresh} />}
 
             {llmStream !== null && (
               <div className="sect">

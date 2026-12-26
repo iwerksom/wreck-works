@@ -71,6 +71,7 @@ Then pick a step and:
   directory and streams the log back. Green dot = gate passed.
 - A step can have **many units**, such as one per clip or level, each with its own gate
   result: see [`docs/PIPELINE-SCHEMA.md`](docs/PIPELINE-SCHEMA.md#a-step-with-units).
+  A made unit plays on the board at the speed it has in the game.
 - **RUN LLM STEP** — streams a proposal from Claude. Needs `ANTHROPIC_API_KEY`
   in `web/.env.local`; model override via `FACTORY_MODEL`. Proposals are saved
   to `<project>/.factory/proposals/` and the step moves to *review* — a human

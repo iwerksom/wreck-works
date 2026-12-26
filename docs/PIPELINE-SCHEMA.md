@@ -143,9 +143,9 @@ The command prints this, in UTF-8, on stdout. Warnings belong on stderr.
   (the gate can run). A newer source file for a made unit is mentioned in `message`.
 - **`version`** is needed when the unit is `made`: a hash of what the gate judges. It covers nothing else, so after a change to the gate
   or its settings, press RUN ALL.
-- **`view`** says how to show a made unit. The board doesn't draw it yet
-  ([#17](https://github.com/iwerksom/wreck-works/issues/17)). `fps` is the speed in the game, `marks` are named lists of frames counted
-  from 0, and `file` is relative to the game's folder, with forward slashes.
+- **`view`** says how to show a made unit. The board knows one `kind`, `sheet`: a PNG or WebP of equal cells, read left to right and then
+  down. `cell` is the width and height of one, `fps` is the speed in the game, `marks` are named lists of frames counted from 0, and
+  `file` is relative to the game's folder, with forward slashes. The board shows no file from outside that folder.
 - **`labels`** group the units and fill in `unit_cmd`. A value that is filled in may hold only letters, digits, `_` and `-`, and may not
   start with `-`; otherwise nothing is run.
 - **`unmatched`** lists files that belong to no unit, so they aren't overlooked.
@@ -155,6 +155,8 @@ What the board makes of it:
 
 - Opening the step reads the list again. It is also read before and after gates run, so a file that is replaced meanwhile shows as
   out of date, not as passed.
+- Opening a made unit plays its sheet at the speed it has in the game. It can be paused and stepped through frame by frame, and its marks
+  are shown. A move that doesn't loop rests on its last frame before it starts again.
 - A result counts only for the version it was given. Another version makes the unit **out of date**.
 - The step passes when every made unit has passed. Missing and waiting units are counted, but hold nothing up.
 - If the list can't be read, the step fails and says why.
