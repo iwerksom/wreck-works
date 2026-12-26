@@ -278,12 +278,8 @@ The order matters — each step's verification depends on the previous one.
 
 ## 5. Node.js from WSL
 
-**Node is installed inside WSL as of 2026-09-09.** `plan-lint.js` and anything
-else that only touches repo-relative paths now run the ordinary way:
-
-```bash
-node tools/plan-lint.js
-```
+**Node is installed inside WSL as of 2026-09-09.** Scripts that only touch
+repo-relative paths now run the ordinary way, as `node <script>`.
 
 **The floor is now node 22+** — `ai` and the `@ai-sdk` packages declare
 `engines.node >= 22`, so the v20.10.0 recorded in §2 is below it and should be

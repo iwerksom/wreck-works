@@ -285,7 +285,7 @@ was true on that date and decays.
 
 | Gate toolchain | Sandbox | Desktop | Note |
 |---|---|---|---|
-| node (`tools/plan-lint.js`) | yes | yes | pure node, travels anywhere |
+| node (plain scripts) | yes | yes | pure node, travels anywhere |
 | `next build` | yes | yes | |
 | python3 + torch | in principle | yes | heavy in a container; training belongs on the desktop |
 | Godot | no | yes | needs `godot` on PATH |
