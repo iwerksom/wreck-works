@@ -85,6 +85,80 @@ recipe prose inside them.
 - `inputs` entries containing `*` are listed to the LLM by name only, not read.
 - `depends_on` drives the *blocked* state; it does not stop you running a gate.
 
+## A step with units
+
+Making a game is a production line: the same step is repeated for every clip, map or level. Such a step names a command that
+lists its **units**, and each unit gets a status of its own.
+
+```jsonc
+{
+  "id": "clips",
+  "units": "python.exe Art/tools/clips.py state",   // prints the list below, and changes nothing
+  "group_by": "character",                          // optional: the label to put headings on the board by
+  "gate": {
+    "kind": "automated",
+    "cmd": "python.exe gates/clip.py",              // all of them, for the terminal; the board doesn't run it
+    "unit_cmd": "python.exe gates/clip.py {character} {move}",
+    "criteria": "..."
+  }
+}
+```
+
+The command prints this, in UTF-8, on stdout. Warnings belong on stderr.
+
+```json
+{
+  "format": 1,
+  "units": [
+    {
+      "id": "lee/walk",
+      "title": "Lee: walk",
+      "labels": { "character": "lee", "move": "walk" },
+      "status": "made",
+      "message": "",
+      "version": "45bb0d01115426f0",
+      "view": {
+        "kind": "sheet",
+        "file": "Endbringers/Assets/Characters/Lee/Sheets/lee_walk.png",
+        "cell": [190, 348], "columns": 18, "frames": 18,
+        "fps": 19.2, "loop": true, "marks": { "hit": [] }
+      }
+    },
+    {
+      "id": "tivoliguard/walk",
+      "title": "Tivoli Guard: walk",
+      "labels": { "character": "tivoliguard", "move": "walk", "country": "denmark", "stage": "Tivoli" },
+      "status": "missing",
+      "message": "No clip yet"
+    }
+  ],
+  "unmatched": [
+    { "file": "Art/krea/inbox/new_clip.mp4", "message": "Can't tell who or which move this is" }
+  ]
+}
+```
+
+- **`id`** stays the same for as long as the unit exists. Gate results are stored under it.
+- **`status`** says what exists, never whether it is good: `missing` (nothing yet), `waiting` (a source file, but no result) or `made`
+  (the gate can run). A newer source file for a made unit is mentioned in `message`.
+- **`version`** is needed when the unit is `made`: a hash of what the gate judges. It covers nothing else, so after a change to the gate
+  or its settings, press RUN ALL.
+- **`view`** says how to show a made unit. The board doesn't draw it yet
+  ([#17](https://github.com/iwerksom/wreck-works/issues/17)). `fps` is the speed in the game, `marks` are named lists of frames counted
+  from 0, and `file` is relative to the game's folder, with forward slashes.
+- **`labels`** group the units and fill in `unit_cmd`. A value that is filled in may hold only letters, digits, `_` and `-`, and may not
+  start with `-`; otherwise nothing is run.
+- **`unmatched`** lists files that belong to no unit, so they aren't overlooked.
+- **Unknown fields** are ignored, so the format can grow.
+
+What the board makes of it:
+
+- Opening the step reads the list again. It is also read before and after gates run, so a file that is replaced meanwhile shows as
+  out of date, not as passed.
+- A result counts only for the version it was given. Another version makes the unit **out of date**.
+- The step passes when every made unit has passed. Missing and waiting units are counted, but hold nothing up.
+- If the list can't be read, the step fails and says why.
+
 ### Keep gates and local commands identical
 
 A project should expose each gate as `make gate-<id>` running the byte-identical

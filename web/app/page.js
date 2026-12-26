@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, useCallback } from "react";
 import NewProject from "./new-project";
+import Units, { countUnits } from "./units";
 
 export default function Factory() {
   const [projects, setProjects] = useState([]);
@@ -94,7 +95,7 @@ export default function Factory() {
   if (firstRun) return overlay;
   if (err) return <>{overlay}<div className="empty">{err}</div></>;
   if (!data) return <>{overlay}<div className="empty">reading pipeline ...</div></>;
-  const { pipeline, status } = data;
+  const { pipeline, status, units } = data;
   const step = pipeline.steps.find(s => s.id === sel);
   const st = sel ? status[sel] : null;
   const lastJob = st && st.lastJobId ? jobs.find(j => j.id === st.lastJobId) : null;
@@ -193,6 +194,10 @@ export default function Factory() {
                         <span className={"chip " + status[s.id].worker}>{status[s.id].worker}</span>
                         <span className="chip gatekind">{s.gate.kind === "review" ? "human gate" : "auto gate"}</span>
                       </div>
+                      {units[s.id] && units[s.id].readAt && (() => {
+                        const n = countUnits(units[s.id]);
+                        return <div className="count">{n.passed} of {n.made} passed{n.failed ? ` · ${n.failed} failed` : ""} · {n.all - n.made} not made</div>;
+                      })()}
                     </button>
                   );
                 })}
@@ -242,17 +247,19 @@ export default function Factory() {
 
             <div className="sect">
               <h4>QUALITY GATE ({step.gate.kind})</h4>
-              {step.gate.cmd && <p><code>{step.gate.cmd}</code></p>}
+              {(step.gate.unit_cmd || step.gate.cmd) && <p><code>{step.gate.unit_cmd || step.gate.cmd}</code></p>}
               <p>{step.gate.criteria}</p>
             </div>
 
             <div className="btnrow">
-              {step.gate.cmd && <button className="btn" onClick={() => runGate(step.id)} disabled={st.status === "running" || st.status === "queued"}>RUN GATE</button>}
+              {step.gate.cmd && !units[step.id] && <button className="btn" onClick={() => runGate(step.id)} disabled={st.status === "running" || st.status === "queued"}>RUN GATE</button>}
               {st.worker === "llm" && step.llm_recipe && <button className="btn purple" onClick={() => runLLM(step.id)}>RUN LLM STEP</button>}
               {step.gate.kind === "review" && <button className="btn" onClick={() => review(step.id, "review_pass")}>SIGN OFF: PASS</button>}
               {step.gate.kind === "review" && <button className="btn red" onClick={() => review(step.id, "review_fail")}>SIGN OFF: FAIL</button>}
               <button className="btn ghost" onClick={() => resetStep(step.id)}>RESET</button>
             </div>
+
+            {units[step.id] && <Units key={proj + "/" + step.id} step={step} list={units[step.id]} q={q} refresh={refresh} />}
 
             {llmStream !== null && (
               <div className="sect">
@@ -312,6 +319,7 @@ export default function Factory() {
                 <li><span className="dot review" /> a proposal is waiting for you to apply it</li>
                 <li><span className="dot passed" /> gate passed</li>
                 <li><span className="dot failed" /> gate failed — open it for the log</li>
+                <li><span className="dot outdated" /> out of date — the file changed after its gate ran</li>
               </ul>
             </div>
 
