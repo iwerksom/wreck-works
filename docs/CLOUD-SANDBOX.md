@@ -277,8 +277,9 @@ treat the key as compromised afterwards.
 The advisory that previously blocked this is cleared. On `next@14.2.35`,
 `npm audit` reported a critical for unauthenticated remote code execution on
 Windows-hosted Next.js servers plus a high on `postcss`; the panel now runs
-`next@16.3.4` and audits clean. Re-run `npm audit` before exposing the panel
-rather than trusting this paragraph — it is true on the date above and decays.
+`next@16.5.3` and audited clean on 2026-12-26 (16.3.4 no longer did). Re-run
+`npm audit` before exposing the panel rather than trusting this paragraph — it
+was true on that date and decays.
 
 ## 6. Which gates run where
 
