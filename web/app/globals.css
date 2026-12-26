@@ -42,6 +42,8 @@ button { font-family: inherit; cursor: pointer; }
 .cards { display: flex; flex-direction: column; gap: 10px; }
 
 .card {
+  /* a card is a <button>, which does not inherit the page's text colour */
+  color: var(--ink);
   background: var(--panel); border: 1px solid var(--line); border-radius: 7px;
   padding: 10px 12px; cursor: pointer; text-align: left; width: 100%;
   transition: border-color 0.15s;
@@ -96,6 +98,8 @@ select {
   background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 4px;
   font-family: var(--mono); font-size: 11px; padding: 7px 8px;
 }
+/* the open list is drawn on white by the system, so it needs its own colours */
+option { background: #fff; color: #000; }
 .log {
   background: #05070f; border: 1px solid var(--line); border-radius: 6px; padding: 10px;
   font-family: var(--mono); font-size: 10.5px; line-height: 1.5; color: #9fb2d4;
