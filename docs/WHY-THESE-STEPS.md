@@ -75,8 +75,7 @@ columns exist so you can see what is unblocked, not what comes next.
 
 Read top to bottom it is one gradient: **human judgement → schema validation →
 statistical measurement → executable tests → human judgement again.** That is
-the real spine, and it is the same claim `POSITIONING.md` makes — gates, not
-generators.
+the real spine, and the claim behind the whole factory: gates, not generators.
 
 ## The payoff: when does a project need each step?
 

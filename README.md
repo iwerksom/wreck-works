@@ -35,9 +35,8 @@ project's `pipeline.json` says. A second game is a second `pipeline.json`.
     projects.json        which projects this factory builds (gitignored; local)
     projects.example.json  the committed template
     templates/  a real, complete pipeline.json to copy for a new game
-    PLAN.md     the Language Models in Games program: prose plan above,
-                machine-readable plan-state below. tools/plan-lint.js gates it.
-    POSITIONING.md  the thesis the plan's evidence is built to support
+    PLAN.md     what this is for: goal, limits, rules and decisions. The roadmap
+                and its status are on the GitHub project
     docs/       pipeline design, schema reference, the build playbook, and
                 per-toolchain setup notes
 
