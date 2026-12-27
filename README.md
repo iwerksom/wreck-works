@@ -72,6 +72,10 @@ Then pick a step and:
 - A step can have **many units**, such as one per clip or level, each with its own gate
   result: see [`docs/PIPELINE-SCHEMA.md`](docs/PIPELINE-SCHEMA.md#a-step-with-units).
   A made unit plays on the board at the speed it has in the game.
+- **ACCEPT** — a person accepts known faults by name and with a reason, through the game's own gate.
+- Every run is kept: pick an earlier one under the last run's log.
+- A step such as a playtest can need a **brief**, and is blocked until the game has one: see
+  [`docs/PIPELINE-SCHEMA.md`](docs/PIPELINE-SCHEMA.md#a-step-that-needs-a-brief).
 - **RUN LLM STEP** — streams a proposal from Claude. Needs `ANTHROPIC_API_KEY`
   in `web/.env.local`; model override via `FACTORY_MODEL`. Proposals are saved
   to `<project>/.factory/proposals/` and the step moves to *review* — a human

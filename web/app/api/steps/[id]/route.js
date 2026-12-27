@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { update } from "../../../../lib/store";
 import { loadPipeline } from "../../../../lib/pipeline";
-import { resetStep } from "../../../../lib/jobs";
+import { readBrief } from "../../../../lib/brief";
+import { resetStep, signOff } from "../../../../lib/jobs";
 import { projectFrom } from "../../../../lib/projects";
 
 export const dynamic = "force-dynamic";
@@ -25,13 +26,20 @@ export async function POST(req, { params }) {
   const { id } = await params;
   const project = projectFrom(req);
   const { action, note = "" } = await req.json();
-  const step = action === "reset" ? loadPipeline(project).steps.find(s => s.id === id) : null;
+  const step = loadPipeline(project).steps.find(s => s.id === id);
+  if (!step) return NextResponse.json({ error: "unknown step" }, { status: 400 });
+  const brief = readBrief(project.root, step);
+  if (action === "review_pass" && brief && brief.missing) {
+    return NextResponse.json({ error: `${brief.name} is missing: ${brief.missing}` }, { status: 400 });
+  }
   update(project, db => {
-    const st = db.steps[id] || {};
-    if (action === "review_pass") { st.status = "passed"; st.note = note; }
-    if (action === "review_fail") { st.status = "failed"; st.note = note; }
-    if (action === "reset") { st.status = "todo"; st.note = null; if (step) resetStep(db, step); }
-    db.steps[id] = st;
+    if (action === "review_pass" || action === "review_fail") {
+      signOff(db, project, step, { passed: action === "review_pass", note, briefVersion: brief && brief.version });
+    }
+    if (action === "reset") {
+      db.steps[id] = { ...db.steps[id], status: "todo", note: null };
+      resetStep(db, step);
+    }
   });
   return NextResponse.json({ ok: true });
 }

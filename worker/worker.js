@@ -66,7 +66,10 @@ async function loop() {
     console.log(`         ${job.cmd}`);
     await post({ log: `$ cd ${job.cwd}\n$ ${job.cmd}\n` });
     const listing = job.kind === "units";   // its output is data for the board, not something to read in a log
-    const { code, stdout } = await runCmd(job.cmd, job.cwd, log => post({ log }).catch(() => {}), { stdoutToLog: !listing });
+    let posted = Promise.resolve();   // one piece after the other, or the log ends up out of order
+    const send = log => { posted = posted.then(() => post({ log })).catch(() => {}); };
+    const { code, stdout } = await runCmd(job.cmd, job.cwd, send, { stdoutToLog: !listing });
+    await posted;
     await post({ status: code === 0 ? "done" : "failed", exitCode: code, log: `\n[exit ${code}]\n`, ...(listing ? { output: stdout } : {}) });
     console.log(`[worker] job #${job.id} finished, exit ${code}`);
   }

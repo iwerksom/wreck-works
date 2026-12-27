@@ -13,8 +13,8 @@ function typeOf(buf) {
   return null;
 }
 
-export function readPicture(root, file) {
-  if (typeof file !== "string" || !file) throw new Error("the unit has no picture");
+// A path the game gave -> the real file, or a reason why not.
+export function fileInside(root, file) {
   let real;
   try {
     real = fs.realpathSync(path.resolve(root, file)); // follows links, so a link can't lead out
@@ -26,6 +26,12 @@ export function readPicture(root, file) {
     throw new Error(`${file} is outside the game's folder`);
   }
   if (!fs.statSync(real).isFile()) throw new Error(`${file} is not a file`);
+  return real;
+}
+
+export function readPicture(root, file) {
+  if (typeof file !== "string" || !file) throw new Error("the unit has no picture");
+  const real = fileInside(root, file);
   const body = fs.readFileSync(real);
   const type = typeOf(body);
   if (!type) throw new Error(`${file} is not a PNG or WebP picture`);
