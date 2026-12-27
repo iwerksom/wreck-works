@@ -28,7 +28,7 @@ project's `pipeline.json` says. A second game is a second `pipeline.json`.
 
 ## Layout
 
-    web/        Next.js control panel: pipeline board, step drawer, job queue
+    web/        Next.js control panel: pipeline board, step pages, job queue
                 API, LLM step runner (Vercel AI SDK + Anthropic)
     worker/     Job runner daemon. Executes gate commands in the project repo.
                 node, python+torch, godot and playwright live HERE, not on Vercel.
@@ -68,7 +68,7 @@ Or separately, if you want to restart one without the other:
 Then pick a step and:
 
 - **RUN GATE** — enqueues the step's gate; the worker runs it in the *project*
-  directory and streams the log back. Green dot = gate passed.
+  directory and streams the log back. Green dot = gate passed, blue square = the gate could not run.
 - A step can have **many units**, such as one per clip or level, each with its own gate
   result: see [`docs/PIPELINE-SCHEMA.md`](docs/PIPELINE-SCHEMA.md#a-step-with-units).
   A made unit plays on the board at the speed it has in the game.

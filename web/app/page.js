@@ -2,14 +2,19 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import NewProject from "./new-project";
 import Units, { countUnits } from "./units";
+import JobLog from "./job-log";
+import { statusWord } from "../lib/units";
+
+// A step is a whole piece of work; "not judged" is a word for one unit.
+const stepWord = s => (s === "todo" ? "not started" : statusWord(s));
 
 export default function Factory() {
   const [projects, setProjects] = useState([]);
   const [proj, setProj] = useState(null);      // active project id
   const [data, setData] = useState(null);      // {project, pipeline, status}
   const [err, setErr] = useState(null);
-  const [jobs, setJobs] = useState([]);
   const [sel, setSel] = useState(null);        // selected step id
+  const [first, setFirst] = useState(null);    // the unit to open the step on
   const [llmStream, setLlmStream] = useState(null);
   const [link, setLink] = useState("ok");   // panel reachable? "ok" | "down"
   const [booted, setBooted] = useState(false); // has /api/projects answered once?
@@ -46,12 +51,9 @@ export default function Factory() {
   }
 
   const refresh = useCallback(async () => {
-    let p, j;
+    let p;
     try {
-      [p, j] = await Promise.all([
-        fetch("/api/pipeline" + q).then(r => r.json()),
-        fetch("/api/jobs" + q).then(r => r.json()),
-      ]);
+      p = await fetch("/api/pipeline" + q).then(r => r.json());
     } catch {
       // The panel is restarting, or this tab has outlived it. Keep the last
       // board on screen rather than throwing: this runs every 2.5s, so an
@@ -64,7 +66,6 @@ export default function Factory() {
     if (p.error) { setErr(p.error); setData(null); return; }
     setErr(null);
     setData(p);
-    setJobs(j.jobs || []);
   }, [q]);
 
   useEffect(() => {
@@ -98,7 +99,6 @@ export default function Factory() {
   const { pipeline, status, units } = data;
   const step = pipeline.steps.find(s => s.id === sel);
   const st = sel ? status[sel] : null;
-  const lastJob = st && st.lastJobId ? jobs.find(j => j.id === st.lastJobId) : null;
   // The worker heartbeats on every poll of /api/jobs/claim (POLL_MS, 2s by
   // default), so anything inside a few missed polls is live. This used to be
   // inferred from job timestamps, which called a healthy idle worker offline
@@ -159,6 +159,35 @@ export default function Factory() {
     return es !== "passed" && es !== "blocked" && es !== "running" && es !== "queued";
   });
 
+  const attention = pipeline.steps.filter(s => ["failed", "norun", "outdated", "review"].includes(effStatus(s.id)));
+
+  function open(id, unit = null) {
+    setSel(id);
+    setFirst(unit);
+    setLlmStream(null);
+  }
+
+  const recipe = step && (st.worker === "human" ? step.manual_recipe : step.llm_recipe);
+  const about = step && (
+    <div className="facts">
+      <div className="sect">
+        <h3>Gate{step.gate.kind === "review" ? ": a person decides" : ""}</h3>
+        <p>{step.gate.criteria}</p>
+        {(step.gate.unit_cmd || step.gate.cmd) && <p><code>{step.gate.unit_cmd || step.gate.cmd}</code></p>}
+      </div>
+      {step.why && <div className="sect why"><h3>Why this step exists</h3><p>{step.why}</p></div>}
+      <div className="sect">
+        <h3>{st.worker === "human" ? "Manual recipe" : "LLM recipe"}</h3>
+        <p>{recipe || "Fully automated; no recipe needed."}</p>
+      </div>
+      <div className="sect">
+        <h3>Files</h3>
+        <div className="filelist">in: {step.inputs.join(", ") || "none"}</div>
+        <div className="filelist">out: {step.outputs.join(", ") || "none"}</div>
+      </div>
+    </div>
+  );
+
   return (
     <>
       {overlay}
@@ -177,163 +206,151 @@ export default function Factory() {
         </span>
       </div>
       <div className="wrap">
-        <div className="board">
+        <nav className="rail" aria-label="Steps">
+          <button className={"railstep" + (step ? "" : " sel")} aria-current={!step} onClick={() => open(null)}>
+            <span className="name">Overview</span>
+            <span className="word">{done} of {pipeline.steps.length} passed</span>
+          </button>
           {pipeline.phases.map(ph => (
             <div className="phase" key={ph}>
-              <h2>[ {ph.toUpperCase()} ]</h2>
-              <div className="cards">
-                {pipeline.steps.filter(s => s.phase === ph).map(s => {
-                  const es = effStatus(s.id);
-                  return (
-                    <button className={"card" + (sel === s.id ? " sel" : "")} key={s.id} onClick={() => { setSel(s.id); setLlmStream(null); }}>
-                      <div className="row1">
-                        <span className={"dot " + es} />
-                        <span className="name">{s.name}</span>
-                      </div>
-                      <div className="meta">
-                        <span className={"chip " + status[s.id].worker}>{status[s.id].worker}</span>
-                        <span className="chip gatekind">{s.gate.kind === "review" ? "human gate" : "auto gate"}</span>
-                      </div>
-                      {units[s.id] && units[s.id].readAt && (() => {
-                        const n = countUnits(units[s.id]);
-                        return <div className="count">{n.passed} of {n.made} passed{n.failed ? ` · ${n.failed} failed` : ""} · {n.all - n.made} not made</div>;
-                      })()}
-                    </button>
-                  );
-                })}
-              </div>
+              <h2>{ph}</h2>
+              {pipeline.steps.filter(s => s.phase === ph).map(s => {
+                const es = effStatus(s.id);
+                const n = units[s.id] && units[s.id].readAt ? countUnits(units[s.id]) : null;
+                return (
+                  <button className={"railstep" + (sel === s.id ? " sel" : "")} aria-current={sel === s.id} key={s.id} onClick={() => open(s.id)}>
+                    <span className={"dot " + es} />
+                    <span className="name">{s.name}</span>
+                    <span className="word">{stepWord(es)}</span>
+                    {n && <span className="count">{n.passed} of {n.made} passed{n.failed ? ` · ${n.failed} failed` : ""} · {n.all - n.made} not made</span>}
+                  </button>
+                );
+              })}
             </div>
           ))}
-        </div>
+        </nav>
 
-        {step && (
-          <div className="drawer">
-            <div>
-              <h3>{step.name}</h3>
-              <div className={"status " + st.status}>{effStatus(step.id).toUpperCase()}{st.note ? " · " + st.note : ""}</div>
-              <div className="deps">
-                needs: {step.depends_on.length === 0 ? "nothing" : step.depends_on.map(d => (
-                  <span key={d} className={(status[d] || {}).status === "passed" ? "met" : "unmet"}>{d} </span>
-                ))}
-              </div>
-            </div>
+        <main className="work" key={proj + "/" + sel}>
+          {step ? (
+            <>
+              <header className="workhead">
+                <div className="titles">
+                  <h2>{step.name}</h2>
+                  <p>
+                    <span className={"status " + effStatus(step.id)}>{stepWord(effStatus(step.id))}</span>
+                    {st.note ? " · " + st.note : ""}
+                    {step.depends_on.length > 0 && <span className="deps"> · needs {step.depends_on.map(d => (
+                      <button key={d} className={(status[d] || {}).status === "passed" ? "met" : "unmet"} onClick={() => open(d)}>
+                        {(pipeline.steps.find(s => s.id === d) || { name: d }).name}
+                      </button>
+                    ))}</span>}
+                  </p>
+                </div>
+                <label className="workerpick">Done by
+                  <select value={st.worker} onChange={e => setWorker(step.id, e.target.value)}>
+                    <option value="llm">LLM</option>
+                    <option value="human">human (manual)</option>
+                    <option value="auto">automated</option>
+                  </select>
+                </label>
+                <div className="btnrow">
+                  {step.gate.cmd && step.gate.kind !== "review" && !units[step.id] && <button className="btn" onClick={() => runGate(step.id)} disabled={st.status === "running" || st.status === "queued"}>RUN GATE</button>}
+                  {st.worker === "llm" && step.llm_recipe && <button className="btn purple" onClick={() => runLLM(step.id)}>RUN LLM STEP</button>}
+                  {step.gate.kind === "review" && <button className="btn" onClick={() => review(step.id, "review_pass")}>SIGN OFF: PASS</button>}
+                  {step.gate.kind === "review" && <button className="btn red" onClick={() => review(step.id, "review_fail")}>SIGN OFF: FAIL</button>}
+                  <button className="btn ghost" onClick={() => resetStep(step.id)}>RESET</button>
+                </div>
+              </header>
 
-            {step.why && (
-              <div className="sect why">
-                <h4>WHY THIS STEP EXISTS</h4>
-                <p>{step.why}</p>
-              </div>
-            )}
+              {llmStream !== null && (
+                <div className="sect">
+                  <h3>LLM proposal (saved under the project&apos;s .factory/proposals/)</h3>
+                  <div className="log" ref={streamRef}>{llmStream || "thinking ..."}</div>
+                </div>
+              )}
 
-            <div className="sect">
-              <h4>WORKER</h4>
-              <select value={st.worker} onChange={e => setWorker(step.id, e.target.value)}>
-                <option value="llm">LLM</option>
-                <option value="human">human (manual)</option>
-                <option value="auto">automated</option>
-              </select>
-            </div>
-
-            <div className="sect">
-              <h4>{st.worker === "human" ? "MANUAL RECIPE" : "LLM RECIPE"}</h4>
-              <p>{(st.worker === "human" ? step.manual_recipe : step.llm_recipe) || "fully automated; no recipe needed"}</p>
-            </div>
-
-            <div className="sect">
-              <h4>ARTIFACTS</h4>
-              <div className="filelist">in: {step.inputs.join(", ") || "—"}</div>
-              <div className="filelist">out: {step.outputs.join(", ")}</div>
-            </div>
-
-            <div className="sect">
-              <h4>QUALITY GATE ({step.gate.kind})</h4>
-              {(step.gate.unit_cmd || step.gate.cmd) && <p><code>{step.gate.unit_cmd || step.gate.cmd}</code></p>}
-              <p>{step.gate.criteria}</p>
-            </div>
-
-            <div className="btnrow">
-              {step.gate.cmd && !units[step.id] && <button className="btn" onClick={() => runGate(step.id)} disabled={st.status === "running" || st.status === "queued"}>RUN GATE</button>}
-              {st.worker === "llm" && step.llm_recipe && <button className="btn purple" onClick={() => runLLM(step.id)}>RUN LLM STEP</button>}
-              {step.gate.kind === "review" && <button className="btn" onClick={() => review(step.id, "review_pass")}>SIGN OFF: PASS</button>}
-              {step.gate.kind === "review" && <button className="btn red" onClick={() => review(step.id, "review_fail")}>SIGN OFF: FAIL</button>}
-              <button className="btn ghost" onClick={() => resetStep(step.id)}>RESET</button>
-            </div>
-
-            {units[step.id] && <Units key={proj + "/" + step.id} step={step} list={units[step.id]} project={data.project.id} q={q} refresh={refresh} />}
-
-            {llmStream !== null && (
-              <div className="sect">
-                <h4>LLM PROPOSAL (saved under the project&apos;s .factory/proposals/)</h4>
-                <div className="log" ref={streamRef}>{llmStream || "thinking ..."}</div>
-              </div>
-            )}
-
-            {lastJob && (
-              <div className="sect">
-                <h4>LAST RUN · job #{lastJob.id} · {lastJob.status}{lastJob.exitCode !== null ? " · exit " + lastJob.exitCode : ""}</h4>
-                <div className="log">{lastJob.log || "(no output yet)"}</div>
-              </div>
-            )}
-          </div>
-        )}
-        {!step && (
-          <div className="drawer">
-            <div>
-              <h3>{data.project ? data.project.name : "THIS FACTORY"}</h3>
-              <div className="deps">{done} of {pipeline.steps.length} gates passed</div>
-            </div>
-
-            <div className="sect why">
-              <h4>HOW THIS WORKS</h4>
-              <p>
-                A step is done when its <b>gate</b> passes — whoever did the work. Pick a worker
-                per step (Claude, yourself, or a script), do the work, then run the gate. That is
-                the whole loop.
-              </p>
-            </div>
-
-            {next ? (
-              <div className="sect">
-                <h4>START HERE</h4>
-                <p><b>{next.name}</b> — {next.why || next.gate.criteria}</p>
-                <div className="btnrow" style={{ marginTop: 10 }}>
-                  <button className="btn" onClick={() => setSel(next.id)}>OPEN {next.id.toUpperCase()}</button>
+              {units[step.id] ? (
+                <>
+                  <details className="about"><summary>About this step</summary>{about}</details>
+                  <Units step={step} list={units[step.id]} first={first} project={data.project.id} q={q} refresh={refresh} />
+                </>
+              ) : (
+                <div className={st.lastJobId ? "split" : ""}>
+                  {st.lastJobId && <JobLog id={st.lastJobId} status={st.status} q={q} title="Last run" />}
+                  {about}
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <header className="workhead"><div className="titles">
+                <h2>{data.project ? data.project.name : "This factory"}</h2>
+                <p>{done} of {pipeline.steps.length} gates passed</p>
+              </div></header>
+              {attention.length > 0 && (
+                <div className="sect attention">
+                  <h3>Needs a look</h3>
+                  {attention.map(s => {
+                    const es = effStatus(s.id);
+                    const bad = units[s.id] ? units[s.id].units.filter(u => ["failed", "norun", "outdated"].includes(units[s.id].states[u.id].status)) : [];
+                    return (
+                      <div key={s.id}>
+                        <button className="lead" onClick={() => open(s.id)}>
+                          <span className={"dot " + es} /><b>{s.name}</b><span className={"status " + es}>{stepWord(es)}</span>
+                        </button>
+                        {bad.length > 0 && <div className="picks">{bad.map(u => (
+                          <button key={u.id} onClick={() => open(s.id, u.id)}><span className={"dot " + units[s.id].states[u.id].status} />{u.title || u.id}</button>
+                        ))}</div>}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              <div className="facts">
+                {!attention.includes(next) && <div className="sect why">
+                  <h3>{next ? "Start here" : "Nothing to start"}</h3>
+                  {next ? (
+                    <>
+                      <p><b>{next.name}</b> {next.why || next.gate.criteria}</p>
+                      <div className="btnrow"><button className="btn" onClick={() => open(next.id)}>OPEN THIS STEP</button></div>
+                    </>
+                  ) : (
+                    <p>Every remaining step is waiting for another one. Open one to see what it needs, or run a failed gate again.</p>
+                  )}
+                </div>}
+                <div className="sect">
+                  <h3>How this works</h3>
+                  <p>
+                    A step is done when its <b>gate</b> passes, whoever did the work. Pick who does each step
+                    (Claude, yourself, or a script), do the work, then run the gate. That is the whole loop.
+                  </p>
+                </div>
+                <div className="sect">
+                  <h3>What the dots mean</h3>
+                  <ul className="legend">
+                    <li><span className="dot todo" /> not started</li>
+                    <li><span className="dot blocked" /> blocked: a step it needs has not passed</li>
+                    <li><span className="dot running" /> gate running</li>
+                    <li><span className="dot review" /> a proposal is waiting for you to apply it</li>
+                    <li><span className="dot passed" /> gate passed</li>
+                    <li><span className="dot failed" /> gate failed: open it for the log</li>
+                    <li><span className="dot norun" /> the gate could not run, so nothing was checked</li>
+                    <li><span className="dot outdated" /> out of date: the file changed after its gate ran</li>
+                  </ul>
+                </div>
+                <div className="sect">
+                  <h3>If nothing runs</h3>
+                  <p>
+                    Gates execute on the worker, not in this tab: <code>npm run worker</code> (or
+                    <code> npm run up</code> for both). LLM steps need <code>ANTHROPIC_API_KEY</code> in
+                    <code> web/.env.local</code>. Every gate is a plain command, so you can run the identical
+                    one in a terminal.
+                  </p>
                 </div>
               </div>
-            ) : (
-              <div className="sect">
-                <h4>NOTHING UNBLOCKED</h4>
-                <p>
-                  Every remaining step is waiting on a dependency. Open one to see what it needs,
-                  or re-run a gate that failed.
-                </p>
-              </div>
-            )}
-
-            <div className="sect">
-              <h4>WHAT THE DOTS MEAN</h4>
-              <ul className="legend">
-                <li><span className="dot todo" /> not started</li>
-                <li><span className="dot blocked" /> blocked — a dependency has not passed</li>
-                <li><span className="dot running" /> gate running</li>
-                <li><span className="dot review" /> a proposal is waiting for you to apply it</li>
-                <li><span className="dot passed" /> gate passed</li>
-                <li><span className="dot failed" /> gate failed — open it for the log</li>
-                <li><span className="dot outdated" /> out of date — the file changed after its gate ran</li>
-              </ul>
-            </div>
-
-            <div className="sect">
-              <h4>IF NOTHING RUNS</h4>
-              <p>
-                Gates execute on the worker, not in this tab: <code>npm run worker</code> (or
-                <code> npm run up</code> for both). LLM steps need <code>ANTHROPIC_API_KEY</code> in
-                <code> web/.env.local</code>. Every gate here is also <code>make gate-&lt;id&gt;</code>
-                {" "}in the project, so you can run the identical command yourself.
-              </p>
-            </div>
-          </div>
-        )}
+            </>
+          )}
+        </main>
       </div>
     </>
   );

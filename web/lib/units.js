@@ -13,6 +13,25 @@
 export const UNIT_STATUSES = ["missing", "waiting", "made"];
 const ACTIVE = new Set(["queued", "running"]);
 
+// A gate's exit code -> its verdict. 2 is the gate saying that nothing could be
+// checked, 126 and 127 are the shell saying that the command could not start.
+// None of them says anything about the game, so they don't count as failed.
+// They don't count as passed either.
+// Except under make, which turns every failure into a 2.
+const NOT_RUN = new Set([2, 126, 127]);
+const MAKE = /(^|[\s;&|(])make(\s|$)/;
+export function verdict(exitCode, cmd = "") {
+  if (exitCode === 0) return "passed";
+  if (exitCode === 2 && MAKE.test(cmd)) return "failed";
+  return NOT_RUN.has(exitCode) ? "norun" : "failed";
+}
+
+const WORDS = { todo: "not judged", outdated: "out of date", norun: "could not run", missing: "not made" };
+export const statusWord = status => WORDS[status] || status;
+
+// Made units that need their gate run: never judged, changed since, or not judged for lack of something.
+export const isDue = status => ["todo", "outdated", "norun"].includes(status);
+
 export const hasUnits = step => Boolean(step.units);
 export const isActive = job => ACTIVE.has(job.status);
 
@@ -81,6 +100,6 @@ export function stepStatus(step, db) {
   if (list.error) return "failed";
   const all = Object.values(unitStates(step, db)).map(s => s.status);
   const made = all.filter(s => !["missing", "waiting"].includes(s));
-  for (const s of ["running", "queued", "failed", "outdated"]) if (made.includes(s)) return s;
+  for (const s of ["running", "queued", "failed", "norun", "outdated"]) if (made.includes(s)) return s;
   return made.length && made.every(s => s === "passed") ? "passed" : "todo";
 }

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fillCommand, parseUnits, stepStatus, unitStates } from "../lib/units.js";
-import { claimJob, finishJob, queueUnitGates, queueUnitList, resetStep } from "../lib/jobs.js";
+import { fillCommand, parseUnits, stepStatus, unitStates, verdict } from "../lib/units.js";
+import { claimJob, finishJob, queueStepGate, queueUnitGates, queueUnitList, resetStep } from "../lib/jobs.js";
 
 // Levels, not clips: nothing here may depend on what a unit is.
 const project = { id: "p", root: "/p" };
@@ -124,4 +124,37 @@ test("reset forgets the results and drops a job left by a stopped worker", () =>
   resetStep(db, step);
   assert.deepEqual(statuses(db), ["todo"]);
   assert.equal(queueUnitGates(db, project, step, { unitId: "ice/a" }).length, 1);
+});
+
+test("could not run is neither passed nor failed", () => {
+  assert.deepEqual([0, 1, 2, 3, 126, 127, null].map(c => verdict(c)), ["passed", "failed", "norun", "failed", "norun", "norun", "failed"]);
+});
+
+test("under make, 2 is a failure", () => {
+  for (const cmd of ["make gate-x", "cd a && make x", "make"]) assert.equal(verdict(2, cmd), "failed", cmd);
+  for (const cmd of ["python make_start.py", "tools/make-pr.sh"]) assert.equal(verdict(2, cmd), "norun", cmd);
+});
+
+test("a step's gate that could not run says so, and a later run clears it", () => {
+  const db = fresh();
+  const plain = { id: "tests", gate: { cmd: "run-tests" } };
+  queueStepGate(db, project, plain);
+  work(db, null, () => 2);
+  assert.equal(db.steps.tests.status, "norun");
+  assert.equal(db.jobs[0].status, "norun");
+  queueStepGate(db, project, plain);
+  work(db, null, () => 0);
+  assert.equal(db.steps.tests.status, "passed");
+});
+
+test("a unit that could not be judged is due again, and doesn't hide a failure", () => {
+  const db = read(unit("a"), unit("b"));
+  const now = () => listing(unit("a"), unit("b"));
+  queueUnitGates(db, project, step, { units: "all" });
+  work(db, now, job => (job.unitId === "ice/a" ? 2 : 0));
+  assert.deepEqual(statuses(db), ["norun", "passed"]);
+  assert.equal(stepStatus(step, db), "norun");
+  assert.deepEqual(queueUnitGates(db, project, step, { units: "due" }).map(j => j.unitId), ["ice/a"]);
+  work(db, now, () => 1);
+  assert.equal(stepStatus(step, db), "failed");
 });
