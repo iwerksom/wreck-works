@@ -1,11 +1,12 @@
 "use client";
 import { useEffect, useState } from "react";
+import JobLog from "./job-log";
 import Player from "./player";
+import { isDue, statusWord } from "../lib/units";
 
 // The units of one step: a status per clip, map or level, under a heading per
 // value of the step's `group_by` label. What a unit is, only the game knows.
 
-const WORD = { todo: "not judged", outdated: "out of date" };
 const EXISTS = s => s !== "missing" && s !== "waiting";
 
 export function countUnits(list) {
@@ -14,9 +15,8 @@ export function countUnits(list) {
   return { all: all.length, made, passed: all.filter(s => s === "passed").length, failed: all.filter(s => s === "failed").length };
 }
 
-export default function Units({ step, list, project, q, refresh }) {
-  const [sel, setSel] = useState(null);
-  const [job, setJob] = useState(null);
+export default function Units({ step, list, first, project, q, refresh }) {
+  const [sel, setSel] = useState(first || null);
   const [err, setErr] = useState(null);
 
   async function send(body) {
@@ -37,17 +37,13 @@ export default function Units({ step, list, project, q, refresh }) {
   // The step is the key of this component, so this runs once per opening.
   useEffect(() => { send({ kind: "units" }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const state = sel && list.states[sel];
-  const jobId = state ? state.jobId : null;
-  const status = state ? state.status : null;
-  useEffect(() => {
-    let stale = false;
-    setJob(null);
-    if (jobId) {
-      fetch(`/api/jobs/${jobId}${q}`).then(r => r.json()).then(r => { if (!stale) setJob(r.job); }).catch(() => {});
-    }
-    return () => { stale = true; };
-  }, [jobId, status, q]);
+  // Something is always open: your choice, or else the first thing to look at.
+  const st = u => list.states[u.id].status;
+  const unit = list.units.find(u => u.id === sel) || list.units.find(u => st(u) === "failed") || list.units.find(u => EXISTS(st(u))) || list.units[0];
+  const now = unit && list.states[unit.id];
+  // Keep it, or running a failed unit's gate would move you on to another one.
+  const picked = unit ? unit.id : null;
+  useEffect(() => { if (picked) setSel(picked); }, [picked]);
 
   const groups = new Map();
   for (const u of list.units) {
@@ -55,7 +51,7 @@ export default function Units({ step, list, project, q, refresh }) {
     if (!groups.has(g)) groups.set(g, []);
     groups.get(g).push(u);
   }
-  const due = list.units.filter(u => ["todo", "outdated"].includes(list.states[u.id].status)).length;
+  const due = list.units.filter(u => isDue(st(u))).length;
   const n = countUnits(list);
 
   return (
@@ -68,45 +64,50 @@ export default function Units({ step, list, project, q, refresh }) {
       {(err || list.error) && <div className="uniterr">{err || `The list below is not current: ${list.error}`}</div>}
       {!list.units.length && !list.error && <p className="hint">{list.readAt ? "The game lists no units." : "Waiting for the worker to read the units ..."}</p>}
 
-      {[...groups].map(([g, units]) => {
-        const made = units.filter(u => EXISTS(list.states[u.id].status)).length;
-        const failed = units.filter(u => list.states[u.id].status === "failed").length;
-        return (
-          <details className="sect units" key={g} open={failed > 0 || groups.size === 1}>
-            <summary><b>{g || "other"}</b> {made} of {units.length} made{failed ? <span className="bad"> · {failed} failed</span> : null}</summary>
-            {units.map(u => {
-              const s = list.states[u.id];
-              const open = sel === u.id;
+      {unit && (
+        <div className="panes">
+          <div className="unitlist">
+            {[...groups].map(([g, units]) => {
+              const made = units.filter(u => EXISTS(st(u))).length;
+              const failed = units.filter(u => st(u) === "failed").length;
               return (
-                <div key={u.id}>
-                  <button className={"unit" + (open ? " sel" : "")} aria-expanded={open} onClick={() => setSel(open ? null : u.id)}>
-                    <span className={"dot " + s.status} />
-                    <span className="name">{u.title || u.id}</span>
-                    <span className="word">{WORD[s.status] || s.status}</span>
-                  </button>
-                  {open && (
-                    <div className="unitbody">
-                      {u.message && <p>{u.message}</p>}
-                      {u.view && EXISTS(s.status) && (
-                        <Player key={u.version} view={u.view} title={u.title || u.id}
-                          src={`/api/picture?${new URLSearchParams({ project, step: step.id, unit: u.id })}`} />
-                      )}
-                      {EXISTS(s.status) && step.gate.unit_cmd && (
-                        <button className="btn" disabled={s.status === "running" || s.status === "queued"} onClick={() => send({ kind: "gate", unitId: u.id })}>RUN GATE</button>
-                      )}
-                      {job && <div className="log">{job.log || "(no output yet)"}</div>}
-                    </div>
-                  )}
-                </div>
+                <details className="units" key={g} open={failed > 0 || groups.size === 1 || units.includes(unit)}>
+                  <summary><b>{g || "other"}</b> {made} of {units.length} made{failed ? <span className="bad"> · {failed} failed</span> : null}</summary>
+                  {units.map(u => (
+                    <button key={u.id} className={"unit" + (u === unit ? " sel" : "")} aria-current={u === unit} onClick={() => setSel(u.id)}>
+                      <span className={"dot " + st(u)} />
+                      <span className="name">{u.title || u.id}</span>
+                      <span className="word">{statusWord(st(u))}</span>
+                    </button>
+                  ))}
+                </details>
               );
             })}
-          </details>
-        );
-      })}
+          </div>
+
+          <section className="unitbody" aria-label={unit.title || unit.id}>
+            <header>
+              <h3>{unit.title || unit.id}</h3>
+              <span className={"status " + now.status}>{statusWord(now.status)}</span>
+              {EXISTS(now.status) && step.gate.unit_cmd && (
+                <button className="btn" disabled={now.status === "running" || now.status === "queued"} onClick={() => send({ kind: "gate", unitId: unit.id })}>RUN GATE</button>
+              )}
+            </header>
+            {unit.message && <p>{unit.message}</p>}
+            <div className="split">
+              {unit.view && EXISTS(now.status) && (
+                <Player key={unit.id + unit.version} view={unit.view} title={unit.title || unit.id}
+                  src={`/api/picture?${new URLSearchParams({ project, step: step.id, unit: unit.id })}`} />
+              )}
+              {now.jobId && <JobLog id={now.jobId} status={now.status} q={q} title="Gate" />}
+            </div>
+          </section>
+        </div>
+      )}
 
       {list.unmatched.length > 0 && (
         <div className="sect">
-          <h4>FILES THAT BELONG TO NO UNIT</h4>
+          <h3>Files that belong to no unit</h3>
           {list.unmatched.map(f => <p key={f.file}><code>{f.file}</code> {f.message}</p>)}
         </div>
       )}

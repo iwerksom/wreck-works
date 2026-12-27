@@ -74,7 +74,9 @@ export default function Player({ view: latest, title, src }) {
   const last = view.frames - 1;
   return (
     <div className="player">
-      <canvas ref={canvas} width={view.cell[0]} height={view.cell[1]} className={here.length ? "marked" : ""} role="img" aria-label={title} />
+      <div className="stage">
+        <canvas ref={canvas} width={view.cell[0]} height={view.cell[1]} className={here.length ? "marked" : ""} role="img" aria-label={title} />
+      </div>
       <div className="playrow">
         <button className="btn ghost" disabled={!img} onClick={() => setPlaying(p => !p)}>{playing ? "PAUSE" : "PLAY"}</button>
         <button className="btn ghost" disabled={!img} aria-label="Previous frame" onClick={() => show(frame - 1)}>‹</button>

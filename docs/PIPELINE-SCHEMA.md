@@ -76,7 +76,7 @@ recipe prose inside them.
 
 - **`gate.cmd` runs with `cwd` = the project root**, under `bash -lc`, on the
   worker machine. Write it exactly as you would type it there. A meaningful
-  exit code is the whole contract: 0 passes, anything else fails.
+  exit code is the whole contract; see [Exit codes](#exit-codes).
 - **`gate.kind: "review"` means `cmd` must be `null`.** The panel shows sign-off
   buttons instead of a run button and records who approved and why.
 - **Some gates must stay human.** Audio is the canonical case: the first
@@ -84,6 +84,20 @@ recipe prose inside them.
   gated it. Encode that as a review gate, not as a TODO.
 - `inputs` entries containing `*` are listed to the LLM by name only, not read.
 - `depends_on` drives the *blocked* state; it does not stop you running a gate.
+
+### Exit codes
+
+| Exit code | The board shows | What it means |
+|---|---|---|
+| 0 | passed | Checked, and good |
+| 1, or any other | failed | Checked, and something is wrong with the game |
+| 2 | could not run | Nothing could be checked, for example because the project is open in the editor or there is nothing to judge yet |
+| 126, 127 | could not run | The shell could not start the command |
+
+"Could not run" is not a pass: steps that depend on it stay blocked. Say why in the output, because the log is what the operator reads.
+
+**Under `make`, 2 means failed.** `make` exits with 2 whatever its recipe exited with, so a gate that needs to say "could not run" has to
+be called directly. Check the other tools you call too: some use 2 for a real failure.
 
 ## A step with units
 
@@ -159,6 +173,7 @@ What the board makes of it:
   are shown. A move that doesn't loop rests on its last frame before it starts again.
 - A result counts only for the version it was given. Another version makes the unit **out of date**.
 - The step passes when every made unit has passed. Missing and waiting units are counted, but hold nothing up.
+- A unit whose gate could not run is due again, and RUN DUE includes it.
 - If the list can't be read, the step fails and says why.
 
 ### Keep gates and local commands identical

@@ -1,5 +1,5 @@
 // Adding jobs to a project's queue, and what a finished job means for its step.
-import { fillCommand, hasUnits, isActive, parseUnits, unitStates } from "./units.js";
+import { fillCommand, hasUnits, isActive, isDue, parseUnits, unitStates, verdict } from "./units.js";
 
 function push(db, project, step, job) {
   const full = {
@@ -46,7 +46,7 @@ export function queueUnitGates(db, project, step, which) {
     chosen = made.filter(u => u.id === which.unitId);
     if (!chosen.length) throw new Error(`there is nothing to judge for "${which.unitId}" yet`);
   } else {
-    chosen = which.units === "all" ? made : made.filter(u => ["todo", "outdated"].includes(states[u.id].status));
+    chosen = which.units === "all" ? made : made.filter(u => isDue(states[u.id].status));
   }
   chosen = chosen.filter(u => !["queued", "running"].includes(states[u.id].status));
   // Fill in every command first: one bad label must not leave half a queue.
@@ -103,14 +103,17 @@ export function finishJob(db, job, { status, exitCode = null, output = "" }) {
     }
     return;
   }
+  // A job that never got an exit code was not stopped by its gate.
+  const result = passed ? "passed" : exitCode === 0 ? "failed" : verdict(exitCode, job.cmd);
+  if (job.kind === "gate" && result === "norun") job.status = "norun";
   if (job.unitId) {
     db.unitResults = db.unitResults || {};
     const results = (db.unitResults[job.stepId] = db.unitResults[job.stepId] || {});
-    results[job.unitId] = { status: passed ? "passed" : "failed", version: job.version, jobId: job.id, at: Date.now() };
+    results[job.unitId] = { status: result, version: job.version, jobId: job.id, at: Date.now() };
     return;
   }
   const st = db.steps[job.stepId] || {};
-  if (job.kind === "gate") st.status = passed ? "passed" : "failed";
+  if (job.kind === "gate") st.status = result;
   else st.status = status === "done" ? "review" : "failed";
   db.steps[job.stepId] = st;
 }

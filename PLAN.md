@@ -51,6 +51,8 @@ Add to this list. Don't change earlier entries.
 | 2026-12-26 | A move is shown playing at its speed in the game, with its hit frames marked | Enough to judge it, and a still picture isn't |
 | 2026-12-26 | The games share the code that finds a walk's loop and measures its speed, once tested on walks from both. Picking rules, cutting out and export stay in each game | The measuring is the same job done twice; the rest differs |
 | 2026-12-26 | The page for picking frames by hand stays in Endbringers until The Margin needs one too | Only one game uses it, and it changes game content |
+| 2026-12-26 | A gate that exits with 2 could not run, which is neither passed nor failed. Under `make`, 2 is a failure | Nothing was checked, so it says nothing about the game. `make` turns every failure into a 2 |
+| 2026-12-26 | The steps are a list on the left, and the selected step gets the rest of the screen | A game has 4 to 19 steps, and the work is in one of them at a time |
 
 ## 5. The `state` format
 
