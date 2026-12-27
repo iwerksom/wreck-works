@@ -243,6 +243,8 @@ CATALOGUE.push(
     llm_recipe: "Agent squad on fixed missions (new player, hostile input, economy, full run, mobile, persistence, performance) driving the real build; structured findings schema.",
     manual_recipe: "Human playtesters with the same mission list.",
     gate: { kind: "automated", criteria: "0 critical/major findings open; every fix re-verified against its repro." },
+    brief: { name: "Playtest data", file: "docs/playtests/NEXT.md", needs: ["About this playtest", "What to test"],
+      past: { name: "Previous playtests", files: "docs/playtests/*.md" } },
     depends_on: ["engine", "art", "audio", "calibrate", "sample_review", "budget", "fallback"],
   },
   {
@@ -316,6 +318,7 @@ export function selectSteps(profile) {
     why: s.why,
     inputs: s.inputs,
     outputs: s.outputs,
+    ...(s.brief ? { brief: s.brief } : {}),
     llm_recipe: s.llm_recipe,
     manual_recipe: s.manual_recipe,
     gate: {

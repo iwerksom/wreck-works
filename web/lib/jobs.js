@@ -15,9 +15,9 @@ function push(db, project, step, job) {
   return full;
 }
 
-export function queueStepGate(db, project, step) {
+export function queueStepGate(db, project, step, briefVersion = null) {
   const job = push(db, project, step, { kind: "gate", cmd: step.gate.cmd });
-  db.steps[step.id] = Object.assign({}, db.steps[step.id], { status: "queued", lastJobId: job.id });
+  db.steps[step.id] = Object.assign({}, db.steps[step.id], { status: "queued", lastJobId: job.id, briefVersion });
   return job;
 }
 
@@ -58,6 +58,53 @@ export function queueUnitGates(db, project, step, which) {
   return queued;
 }
 
+// A person accepts the faults that the last gate run found in these units. The
+// game's own command writes that down and judges the unit again, so the board
+// never overrules a gate: what is not accepted still fails.
+export function queueAccept(db, project, step, { unitIds, by, why }) {
+  const accept = step.gate.accept;
+  const typed = Object.entries({ by, why }).map(([k, v]) => {
+    const text = typeof v === "string" ? v.replace(/[\p{Cc}\s]+/gu, " ").trim() : "";
+    if (!text) throw new Error(k === "by" ? "say who accepts it" : "say why it is good enough");
+    if (text.length > 300) throw new Error("keep the name and the reason under 300 characters");
+    return [k, text];
+  });
+  const text = Object.fromEntries(typed);
+  const list = (db.units || {})[step.id];
+  const states = unitStates(step, db);
+  const jobs = [...new Set(unitIds)].map(id => {
+    const unit = list && list.units.find(u => u.id === id);
+    const faults = unit && states[id].status === "failed" ? states[id].faults : [];
+    if (!faults.length) throw new Error(`"${id}" has no fault that can be accepted`);
+    // One command per rule. Each judges the unit too, and the last one is the result.
+    const cmd = faults.map(f => fillCommand(accept.cmd, { ...unit.labels, rule: f.rule }, text)).join("; ");
+    return { kind: "gate", unitId: id, cmd, accepted: { ...text, rules: faults.map(f => f.rule) }, faultsSeenIn: unit.version };
+  });
+  if (!jobs.length) throw new Error("choose what to accept");
+  queueUnitList(db, project, step);
+  const queued = jobs.map(j => push(db, project, step, j));
+  queueUnitList(db, project, step);
+  return queued;
+}
+
+// A person's verdict on a step, kept with the runs so the history has it.
+export function signOff(db, project, step, { passed, note, briefVersion = null }) {
+  const now = Date.now();
+  const job = push(db, project, step, {
+    kind: "review", cmd: null, status: passed ? "done" : "failed", log: note, claimed: now, finished: now,
+  });
+  db.steps[step.id] = { ...db.steps[step.id], status: passed ? "passed" : "failed", note, briefVersion, lastJobId: job.id };
+  return job;
+}
+
+// A step's runs, or one unit's, newest first and without their logs.
+export function runsOf(db, stepId, unitId = null) {
+  return db.jobs
+    .filter(j => j.stepId === stepId && j.kind !== "units" && (j.unitId || null) === unitId)
+    .map(({ log, cwd, cmd, ...run }) => run)
+    .reverse();
+}
+
 // The oldest queued job, marked as running. A unit's gate takes the unit's
 // version now, from the list that was read just before it.
 export function claimJob(db, project) {
@@ -68,6 +115,11 @@ export function claimJob(db, project) {
       const unit = list && list.units.find(u => u.id === job.unitId);
       if (!unit || unit.status !== "made") {
         Object.assign(job, { status: "cancelled", finished: Date.now(), log: "There is nothing to judge any more.\n" });
+        continue;
+      }
+      // Someone looked at one picture, so the acceptance may not land on another.
+      if (job.accepted && job.faultsSeenIn !== unit.version) {
+        Object.assign(job, { status: "cancelled", finished: Date.now(), log: "The file was replaced after its faults were accepted. Run its gate again.\n" });
         continue;
       }
       job.version = unit.version;

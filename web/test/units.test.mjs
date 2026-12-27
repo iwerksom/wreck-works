@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fillCommand, parseUnits, stepStatus, unitStates, verdict } from "../lib/units.js";
-import { claimJob, finishJob, queueStepGate, queueUnitGates, queueUnitList, resetStep } from "../lib/jobs.js";
+import { faultsIn, fillCommand, parseUnits, stepStatus, unitStates, verdict } from "../lib/units.js";
+import { claimJob, finishJob, queueAccept, queueStepGate, queueUnitGates, queueUnitList, resetStep, runsOf, signOff } from "../lib/jobs.js";
 
 // Levels, not clips: nothing here may depend on what a unit is.
 const project = { id: "p", root: "/p" };
@@ -157,4 +157,46 @@ test("a unit that could not be judged is due again, and doesn't hide a failure",
   assert.deepEqual(queueUnitGates(db, project, step, { units: "due" }).map(j => j.unitId), ["ice/a"]);
   work(db, now, () => 1);
   assert.equal(stepStatus(step, db), "failed");
+});
+
+const judging = {
+  ...step,
+  gate: { unit_cmd: "check {level}", accept: { cmd: "check {level} --accept {rule} --by={by} --why={why}", rules: ["top", "side"] } },
+};
+const fails = log => { const db = read(unit("a"), unit("b")); queueUnitGates(db, project, step, { units: "all" });
+  work(db, () => listing(unit("a"), unit("b")), job => { job.log = log; return 1; }); return db; };
+
+test("only faults the gate lists can be accepted, each once", () => {
+  assert.deepEqual(faultsIn("$ x\nFAIL a\r\n   top: cut off: frame 8\r\n   look: a bit\n   top: again\n[exit 1]", ["top", "side"]),
+    [{ rule: "top", what: "cut off: frame 8" }]);
+  const db = fails("   look: a bit\n");
+  assert.throws(() => queueAccept(db, project, judging, { unitIds: ["ice/a"], by: "Ann", why: "fine" }), /no fault/);
+});
+
+test("accepting runs the game's own command, and the gate still decides", () => {
+  const db = fails("   top: x\n   side: y\n");
+  assert.throws(() => queueAccept(db, project, judging, { unitIds: ["ice/a"], by: " ", why: "fine" }), /who/);
+  assert.throws(() => queueAccept(db, project, judging, { unitIds: ["ice/a"], by: "Ann" }), /why/);
+  const [job] = queueAccept(db, project, judging, { unitIds: ["ice/a"], by: "Ann", why: "it's {level}\n$(rm) ok" });
+  assert.equal(job.cmd, "check a --accept top --by='Ann' --why='it'\\''s {level} $(rm) ok'; " +
+    "check a --accept side --by='Ann' --why='it'\\''s {level} $(rm) ok'");
+  work(db, () => listing(unit("a"), unit("b")));
+  assert.deepEqual(statuses(db), ["passed", "failed"]);
+  assert.deepEqual(runsOf(db, "maps", "ice/a").map(r => [r.status, Boolean(r.accepted)]), [["done", true], ["failed", false]]);
+  assert.equal(runsOf(db, "maps", "ice/b").length, 1);
+});
+
+test("an acceptance doesn't land on a file that was replaced meanwhile", () => {
+  const db = fails("   top: x\n");
+  queueAccept(db, project, judging, { unitIds: ["ice/a"], by: "Ann", why: "fine" });
+  assert.deepEqual(work(db, () => listing(unit("a", "made", "v2"), unit("b"))), ["units", "units"]);
+  assert.equal(statuses(db)[0], "outdated");
+});
+
+test("a sign-off is one of the step's runs", () => {
+  const db = fresh();
+  signOff(db, project, { id: "play" }, { passed: false, note: "Ann: too hard", briefVersion: "b1" });
+  signOff(db, project, { id: "play" }, { passed: true, note: "Ann: good", briefVersion: "b1" });
+  assert.equal(db.steps.play.status, "passed");
+  assert.deepEqual(runsOf(db, "play").map(r => r.status), ["done", "failed"]);
 });

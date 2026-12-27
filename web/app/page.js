@@ -3,6 +3,8 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import NewProject from "./new-project";
 import Units, { countUnits } from "./units";
 import JobLog from "./job-log";
+import Brief, { Past } from "./brief";
+import Section, { useHelp } from "./section";
 import { statusWord } from "../lib/units";
 
 // A step is a whole piece of work; "not judged" is a word for one unit.
@@ -83,6 +85,17 @@ export default function Factory() {
     <NewProject firstRun={firstRun} onClose={() => setShowNew(false)} onCreated={projectCreated} />
   ) : null;
 
+  const helpStep = data && data.pipeline.steps.find(s => s.id === sel);
+  const many = Boolean(helpStep && helpStep.units);
+  const [helpButton, helpText] = useHelp("this step", helpStep ? [
+    ["Done by", "Who does the work on this step. It decides which recipe is shown, and starts nothing."],
+    helpStep.gate.kind !== "review" && ["RUN GATE", many ? "Checks everything that is made, one after the other. It changes nothing in the game." : "Checks the work with the command under Gate. It changes nothing in the game."],
+    helpStep.llm_recipe && ["RUN LLM STEP", "Lets Claude write a proposal from the recipe. It is saved for you to read, and not put in the game. Shown when the step is done by LLM."],
+    helpStep.gate.kind === "review" && ["SIGN OFF: PASS", "You looked at it and it is good. The board asks for a note, and steps that wait for this one can go on."],
+    helpStep.gate.kind === "review" && ["SIGN OFF: FAIL", "You looked at it and it is not good enough. The board asks what is wrong."],
+    ["RESET", "Forgets the result, so the step counts as not started. It deletes no files, and earlier runs stay in the history."],
+  ] : []);
+
   if (!booted) return <div className="empty">starting ...</div>;
   if (configErr) {
     return (
@@ -110,13 +123,15 @@ export default function Factory() {
     refresh();
   }
   async function runGate(id) {
-    await fetch("/api/jobs" + q, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ stepId: id, kind: "gate" }) });
+    const r = await fetch("/api/jobs" + q, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ stepId: id, kind: "gate", ...(units[id] ? { units: "all" } : {}) }) });
+    if (!r.ok) alert((await r.json().catch(() => ({}))).error || r.statusText);
     refresh();
   }
   async function review(id, action) {
     const note = action === "review_pass" ? prompt("Sign-off note (who approved, what was checked):") : prompt("What failed?");
     if (note === null) return;
-    await fetch(`/api/steps/${id}${q}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, note }) });
+    const r = await fetch(`/api/steps/${id}${q}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, note }) });
+    if (!r.ok) alert((await r.json().catch(() => ({}))).error || r.statusText);
     refresh();
   }
   async function resetStep(id) {
@@ -167,7 +182,9 @@ export default function Factory() {
     setLlmStream(null);
   }
 
-  const recipe = step && (st.worker === "human" ? step.manual_recipe : step.llm_recipe);
+  // A step without a recipe for its worker shows the other one: that is how it is done.
+  const manual = step && (st.worker === "human" ? Boolean(step.manual_recipe) || !step.llm_recipe : !step.llm_recipe && Boolean(step.manual_recipe));
+  const recipe = step && (manual ? step.manual_recipe : step.llm_recipe);
   const about = step && (
     <div className="facts">
       <div className="sect">
@@ -177,7 +194,7 @@ export default function Factory() {
       </div>
       {step.why && <div className="sect why"><h3>Why this step exists</h3><p>{step.why}</p></div>}
       <div className="sect">
-        <h3>{st.worker === "human" ? "Manual recipe" : "LLM recipe"}</h3>
+        <h3>{manual ? "Manual recipe" : "LLM recipe"}</h3>
         <p>{recipe || "Fully automated; no recipe needed."}</p>
       </div>
       <div className="sect">
@@ -223,6 +240,7 @@ export default function Factory() {
                     <span className="name">{s.name}</span>
                     <span className="word">{stepWord(es)}</span>
                     {n && <span className="count">{n.passed} of {n.made} passed{n.failed ? ` · ${n.failed} failed` : ""} · {n.all - n.made} not made</span>}
+                    {status[s.id].brief && status[s.id].brief.missing && es !== "passed" && <span className="count">{status[s.id].brief.name} is missing</span>}
                   </button>
                 );
               })}
@@ -254,13 +272,18 @@ export default function Factory() {
                   </select>
                 </label>
                 <div className="btnrow">
-                  {step.gate.cmd && step.gate.kind !== "review" && !units[step.id] && <button className="btn" onClick={() => runGate(step.id)} disabled={st.status === "running" || st.status === "queued"}>RUN GATE</button>}
+                  {(units[step.id] ? step.gate.unit_cmd : step.gate.cmd) && step.gate.kind !== "review" && <button className="btn" title={units[step.id] ? "Check everything that is made" : "Check the work"} onClick={() => runGate(step.id)} disabled={(units[step.id] && !countUnits(units[step.id]).made) || st.status === "running" || st.status === "queued" || Boolean(st.brief && st.brief.missing)}>RUN GATE</button>}
                   {st.worker === "llm" && step.llm_recipe && <button className="btn purple" onClick={() => runLLM(step.id)}>RUN LLM STEP</button>}
-                  {step.gate.kind === "review" && <button className="btn" onClick={() => review(step.id, "review_pass")}>SIGN OFF: PASS</button>}
+                  {step.gate.kind === "review" && <button className="btn" disabled={Boolean(st.brief && st.brief.missing)} onClick={() => review(step.id, "review_pass")}>SIGN OFF: PASS</button>}
                   {step.gate.kind === "review" && <button className="btn red" onClick={() => review(step.id, "review_fail")}>SIGN OFF: FAIL</button>}
-                  <button className="btn ghost" onClick={() => resetStep(step.id)}>RESET</button>
+                  <button className="btn ghost" title="Forget the result. Deletes no files" onClick={() => resetStep(step.id)}>RESET</button>
                 </div>
+                {helpButton}
               </header>
+              {helpText}
+
+              <Section title="About this step">{about}</Section>
+              {st.brief && <Brief brief={st.brief} />}
 
               {llmStream !== null && (
                 <div className="sect">
@@ -270,16 +293,13 @@ export default function Factory() {
               )}
 
               {units[step.id] ? (
-                <>
-                  <details className="about"><summary>About this step</summary>{about}</details>
-                  <Units step={step} list={units[step.id]} first={first} project={data.project.id} q={q} refresh={refresh} />
-                </>
+                <Units step={step} list={units[step.id]} first={first} project={data.project.id} q={q} refresh={refresh} />
               ) : (
-                <div className={st.lastJobId ? "split" : ""}>
-                  {st.lastJobId && <JobLog id={st.lastJobId} status={st.status} q={q} title="Last run" />}
-                  {about}
-                </div>
+                <Section title={step.gate.kind === "review" ? "Sign-offs" : "Runs"}>
+                  <JobLog id={st.lastJobId} status={st.status} step={step.id} q={q} none={step.gate.kind === "review" ? "Not signed off on this board yet." : undefined} />
+                </Section>
               )}
+              {st.brief && st.brief.past && <Past name={st.brief.past.name || "Earlier"} step={step.id} q={q} />}
             </>
           ) : (
             <>
@@ -329,7 +349,7 @@ export default function Factory() {
                   <h3>What the dots mean</h3>
                   <ul className="legend">
                     <li><span className="dot todo" /> not started</li>
-                    <li><span className="dot blocked" /> blocked: a step it needs has not passed</li>
+                    <li><span className="dot blocked" /> blocked: a step it needs has not passed, or its information is missing</li>
                     <li><span className="dot running" /> gate running</li>
                     <li><span className="dot review" /> a proposal is waiting for you to apply it</li>
                     <li><span className="dot passed" /> gate passed</li>

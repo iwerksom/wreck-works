@@ -53,6 +53,9 @@ Add to this list. Don't change earlier entries.
 | 2026-12-26 | The page for picking frames by hand stays in Endbringers until The Margin needs one too | Only one game uses it, and it changes game content |
 | 2026-12-26 | A gate that exits with 2 could not run, which is neither passed nor failed. Under `make`, 2 is a failure | Nothing was checked, so it says nothing about the game. `make` turns every failure into a 2 |
 | 2026-12-26 | The steps are a list on the left, and the selected step gets the rest of the screen | A game has 4 to 19 steps, and the work is in one of them at a time |
+| 2026-12-27 | Every step has the same order: what it is and its gate on top, then the work, then the runs | Jonas found it confusing that the gate's information moved around |
+| 2026-12-27 | A known fault is accepted on the board, but the game's own gate records it and judges again | The board and a terminal must give the same answer, and the record belongs in the game's repo |
+| 2026-12-27 | A playtest is blocked until the game has written what it is about and what to test | Nobody can test without knowing what to look for |
 
 ## 5. The `state` format
 

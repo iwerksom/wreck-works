@@ -62,8 +62,10 @@ export function parseUnits(text) {
 // "gate.py {character} {move}" + labels -> the command for one unit. It ends up
 // in `bash -lc`, so a value may hold only letters, digits, _ and -, and may not
 // start with - or it would be read as an option. ${VAR} is left to the shell.
-export function fillCommand(template, labels = {}) {
+// `text` holds what a person typed; it goes in between quotes.
+export function fillCommand(template, labels = {}, text = {}) {
   return template.replace(/(?<!\$)\{([A-Za-z_][\w-]*)\}/g, (_, name) => {
+    if (Object.hasOwn(text, name)) return `'${text[name].replaceAll("'", "'\\''")}'`;
     if (!Object.hasOwn(labels, name)) throw new Error(`the unit has no label "${name}"`);
     const value = labels[name];
     if (typeof value !== "string" || !/^[A-Za-z0-9_][A-Za-z0-9_-]*$/.test(value)) {
@@ -71,6 +73,17 @@ export function fillCommand(template, labels = {}) {
     }
     return value;
   });
+}
+
+// The faults in a gate's log that a person may accept: lines like "top: cut off
+// at the top", for the rules that gate.accept lists.
+export function faultsIn(log, rules = []) {
+  const found = [];
+  for (const line of log.split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Za-z0-9_][\w-]*): (.+)$/);
+    if (m && rules.includes(m[1]) && !found.some(f => f.rule === m[1])) found.push({ rule: m[1], what: m[2].trim() });
+  }
+  return found;
 }
 
 // { [unitId]: { status, jobId } }. The tool says what exists; for a made unit
@@ -88,6 +101,10 @@ export function unitStates(step, db) {
     if (job) status = job.status;
     else if (u.status === "made") status = !r ? "todo" : r.version !== u.version ? "outdated" : r.status;
     out[u.id] = { status, jobId: job ? job.id : r ? r.jobId : null };
+    if (status === "failed" && step.gate && step.gate.accept) {
+      const judged = db.jobs.find(j => j.id === r.jobId);
+      out[u.id].faults = judged ? faultsIn(judged.log, step.gate.accept.rules) : [];
+    }
   }
   return out;
 }

@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
+import Accept from "./accept";
 import JobLog from "./job-log";
+import Section from "./section";
 import Player from "./player";
 import { isDue, statusWord } from "../lib/units";
 
@@ -18,6 +20,7 @@ export function countUnits(list) {
 export default function Units({ step, list, first, project, q, refresh }) {
   const [sel, setSel] = useState(first || null);
   const [err, setErr] = useState(null);
+  const [accepting, setAccepting] = useState(null);   // the units in the form
 
   async function send(body) {
     setErr(null);
@@ -51,20 +54,48 @@ export default function Units({ step, list, first, project, q, refresh }) {
     if (!groups.has(g)) groups.set(g, []);
     groups.get(g).push(u);
   }
+  const acceptable = list.units.filter(u => (list.states[u.id].faults || []).length > 0);
+  async function accept(body) {
+    try {
+      const r = await fetch("/api/jobs" + q, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ stepId: step.id, kind: "accept", ...body }),
+      });
+      if (!r.ok) return (await r.json().catch(() => ({}))).error || r.statusText;
+    } catch (e) {
+      return e.message;
+    }
+    refresh();
+    return null;
+  }
   const due = list.units.filter(u => isDue(st(u))).length;
   const n = countUnits(list);
 
   return (
     <>
-      <div className="btnrow">
-        <button className="btn" disabled={!due} onClick={() => send({ kind: "gate", units: "due" })}>RUN {due} DUE</button>
-        <button className="btn ghost" disabled={!n.made} onClick={() => send({ kind: "gate", units: "all" })}>RUN ALL {n.made}</button>
-        <button className="btn ghost" onClick={() => send({ kind: "units" })}>READ AGAIN</button>
-      </div>
+      <Section title="The whole list"
+        note={[[n.passed, "passed"], [n.failed, "failed"], [n.made - n.passed - n.failed, "without a result"], [n.all - n.made, "not made"]].filter(([k]) => k).map(([k, w]) => `${k} ${w}`).join(", ")}
+        help={[
+          due > 0 && ["RUN GATE ON NEW OR CHANGED", "Checks only those without a valid result: never checked, changed since, or the gate could not run. RUN GATE at the top of the page checks everything that is made."],
+          acceptable.length > 0 && ["ACCEPT KNOWN ISSUES", "Opens a list of everything that failed. You choose what is good enough and say why. Nothing is accepted until you confirm, and accepted ones count as passed until the file changes."],
+          ["REFRESH LIST", "Asks the game again what exists. It happens by itself when you open this page, so you need it only after adding or replacing files. It checks nothing."],
+        ]}>
+        <div className="btnrow">
+          {due > 0 && <button className="btn" onClick={() => send({ kind: "gate", units: "due" })}>RUN GATE ON {due} NEW OR CHANGED</button>}
+          {acceptable.length > 0 && <button className="btn purple" onClick={() => setAccepting(acceptable)}>ACCEPT KNOWN ISSUES ({acceptable.length}) ...</button>}
+          <button className="btn ghost" onClick={() => send({ kind: "units" })}>REFRESH LIST</button>
+        </div>
+      {accepting && <Accept units={accepting} states={list.states} chosen={accepting.map(u => u.id)} onClose={() => setAccepting(null)} onAccept={accept} />}
       {(err || list.error) && <div className="uniterr">{err || `The list below is not current: ${list.error}`}</div>}
       {!list.units.length && !list.error && <p className="hint">{list.readAt ? "The game lists no units." : "Waiting for the worker to read the units ..."}</p>}
+      </Section>
 
       {unit && (
+        <Section title="One at a time" help={[
+          ["The list", "Pick one to see it play, with its gate's log and earlier runs beside it."],
+          ["ACCEPT ONLY THIS ONE", "Appears when the open one failed. Does the same as ACCEPT KNOWN ISSUES above, for this one alone."],
+          ["RUN GATE ON THIS ONE", "Checks the open one again, for example after you replaced its file."],
+        ]}>
         <div className="panes">
           <div className="unitlist">
             {[...groups].map(([g, units]) => {
@@ -85,31 +116,39 @@ export default function Units({ step, list, first, project, q, refresh }) {
             })}
           </div>
 
-          <section className="unitbody" aria-label={unit.title || unit.id}>
-            <header>
-              <h3>{unit.title || unit.id}</h3>
-              <span className={"status " + now.status}>{statusWord(now.status)}</span>
-              {EXISTS(now.status) && step.gate.unit_cmd && (
-                <button className="btn" disabled={now.status === "running" || now.status === "queued"} onClick={() => send({ kind: "gate", unitId: unit.id })}>RUN GATE</button>
-              )}
-            </header>
-            {unit.message && <p>{unit.message}</p>}
+          <div className="unitbody">
             <div className="split">
-              {unit.view && EXISTS(now.status) && (
-                <Player key={unit.id + unit.version} view={unit.view} title={unit.title || unit.id}
-                  src={`/api/picture?${new URLSearchParams({ project, step: step.id, unit: unit.id })}`} />
+              <section aria-label={unit.title || unit.id}>
+                <header>
+                  <h4>{unit.title || unit.id}</h4>
+                  <span className={"status " + now.status}>{statusWord(now.status)}</span>
+                  {acceptable.includes(unit) && <button className="btn purple" title="Say that this one is good enough, with your name and a reason" onClick={() => setAccepting([unit])}>ACCEPT ONLY THIS ONE ...</button>}
+                </header>
+                {unit.message && <p>{unit.message}</p>}
+                {unit.view && EXISTS(now.status) && (
+                  <Player key={unit.id + unit.version} view={unit.view} title={unit.title || unit.id}
+                    src={`/api/picture?${new URLSearchParams({ project, step: step.id, unit: unit.id })}`} />
+                )}
+              </section>
+              {EXISTS(now.status) && step.gate.unit_cmd && (
+                <section aria-label="Its gate">
+                  <header>
+                    <h4>Its gate</h4>
+                    <button className="btn" title="Check this one again" disabled={now.status === "running" || now.status === "queued"} onClick={() => send({ kind: "gate", unitId: unit.id })}>RUN GATE ON THIS ONE</button>
+                  </header>
+                  <JobLog key={unit.id} id={now.jobId} status={now.status} step={step.id} unit={unit.id} current={unit.version} q={q} />
+                </section>
               )}
-              {now.jobId && <JobLog id={now.jobId} status={now.status} q={q} title="Gate" />}
             </div>
-          </section>
+          </div>
         </div>
+        </Section>
       )}
 
       {list.unmatched.length > 0 && (
-        <div className="sect">
-          <h3>Files that belong to no unit</h3>
-          {list.unmatched.map(f => <p key={f.file}><code>{f.file}</code> {f.message}</p>)}
-        </div>
+        <Section title="Files that belong to nothing in the list">
+          <div className="sect">{list.unmatched.map(f => <p key={f.file}><code>{f.file}</code> {f.message}</p>)}</div>
+        </Section>
       )}
     </>
   );

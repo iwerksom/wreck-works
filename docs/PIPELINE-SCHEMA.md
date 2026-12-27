@@ -99,6 +99,27 @@ recipe prose inside them.
 **Under `make`, 2 means failed.** `make` exits with 2 whatever its recipe exited with, so a gate that needs to say "could not run" has to
 be called directly. Check the other tools you call too: some use 2 for a real failure.
 
+## A step that needs a brief
+
+A person can't run a playtest without knowing what it is about. Such a step names a file with that information:
+
+```jsonc
+"brief": {
+  "name": "Playtest data",                          // what the board calls it
+  "file": "docs/playtests/NEXT.md",                 // Markdown, in the game's folder
+  "needs": ["About this playtest", "What to test"], // headings that must have something under them
+  "past": { "name": "Previous playtests", "files": "docs/playtests/*.md" }   // optional: the earlier plans and reports
+}
+```
+
+- The board shows the text on the step.
+- Without the file, or with nothing under one of the headings, the step is **blocked**, the board says what is missing, and the step can't
+  be signed off as passed or have its gate run.
+- A result belongs to the text it was given for. Another text makes the step due again, so the next playtest starts with writing its brief.
+  Removing the file after a sign-off changes nothing.
+- `past` lists the earlier files on the step, to open and read. One `*` in the file name; newest first by name, so start the names with a
+  date. After a playtest, rename its brief to its date to keep it, and write a new one for the next.
+
 ## A step with units
 
 Making a game is a production line: the same step is repeated for every clip, map or level. Such a step names a command that
@@ -156,7 +177,7 @@ The command prints this, in UTF-8, on stdout. Warnings belong on stderr.
 - **`status`** says what exists, never whether it is good: `missing` (nothing yet), `waiting` (a source file, but no result) or `made`
   (the gate can run). A newer source file for a made unit is mentioned in `message`.
 - **`version`** is needed when the unit is `made`: a hash of what the gate judges. It covers nothing else, so after a change to the gate
-  or its settings, press RUN ALL.
+  or its settings, press RUN GATE at the top of the step.
 - **`view`** says how to show a made unit. The board knows one `kind`, `sheet`: a PNG or WebP of equal cells, read left to right and then
   down. `cell` is the width and height of one, `fps` is the speed in the game, `marks` are named lists of frames counted from 0, and
   `file` is relative to the game's folder, with forward slashes. The board shows no file from outside that folder.
@@ -173,8 +194,27 @@ What the board makes of it:
   are shown. A move that doesn't loop rests on its last frame before it starts again.
 - A result counts only for the version it was given. Another version makes the unit **out of date**.
 - The step passes when every made unit has passed. Missing and waiting units are counted, but hold nothing up.
-- A unit whose gate could not run is due again, and RUN DUE includes it.
+- A unit whose gate could not run is due again, and RUN GATE ON NEW OR CHANGED includes it.
 - If the list can't be read, the step fails and says why.
+
+### Accepting a known fault
+
+A person may decide that a fault is good enough. If the game's gate can record that, `gate.accept` puts it on the board:
+
+```jsonc
+"accept": {
+  "cmd": "python.exe gates/clip.py {character} {move} --accept {rule} --by={by} --why={why}",
+  "rules": ["top", "side"]      // the faults that may be accepted
+}
+```
+
+- The gate prints each fault on a line of its own, `rule: what is wrong`. The board offers the rules listed here that it finds in the
+  unit's last run.
+- The command runs once for each fault, records it, and judges the unit again. The exit code of the last one is the result, so a fault that
+  wasn't accepted still fails.
+- `{by}` and `{why}` are what the person typed. They are filled in between quotes, so don't add your own.
+- The gate should tie the acceptance to the exact file. The board doesn't run it if the file was replaced in the meantime.
+- What the command writes is in the game's repo, and is committed there.
 
 ### Keep gates and local commands identical
 

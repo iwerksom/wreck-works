@@ -2,26 +2,64 @@
 import { useEffect, useState } from "react";
 import { statusWord } from "../lib/units";
 
-// One job's log. It is asked for by id: the list of recent jobs is short, and
-// a step with many units fills it. `status` is a reason to read it again.
-export default function JobLog({ id, status, q, title }) {
+const when = t => new Date(t).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+const word = run => (run.status === "done" ? (run.kind === "llm" ? "proposal saved" : "passed") : statusWord(run.status));
+const dot = run => (run.status === "done" ? "passed" : run.status === "cancelled" ? "todo" : run.status);
+const KINDS = { review: "Sign-off", llm: "LLM step" };
+const nameOf = run => (run.accepted ? "Accepted, then gate" : KINDS[run.kind] || "Gate");
+
+// The runs of one step or one unit: the log of the one you picked, or else the
+// last, and a list of them all. `current` is the unit's version now.
+export default function JobLog({ id, status, step, unit = null, current = null, q, none = "Not run yet." }) {
+  const [runs, setRuns] = useState([]);
+  const [pick, setPick] = useState(null);     // an earlier run, or null for the last one
   const [job, setJob] = useState(null);
+  const show = pick || id || (runs[0] ? runs[0].id : null);   // after a RESET there is no result, but still a history
   const active = status === "running" || status === "queued";
 
   useEffect(() => {
     let gone = false;
-    const read = () => fetch(`/api/jobs/${id}${q}`).then(r => r.json()).then(r => { if (!gone) setJob(r.job); }).catch(() => {});
-    read();
-    const t = active ? setInterval(read, 1500) : null;
-    return () => { gone = true; clearInterval(t); };
-  }, [id, active, q]);
+    const ask = new URLSearchParams({ step, ...(unit ? { unit } : {}) });
+    fetch(`/api/jobs${q}&${ask}`).then(r => r.json()).then(r => { if (!gone) setRuns(r.runs || []); }).catch(() => {});
+    return () => { gone = true; };
+  }, [id, status, step, unit, q]);
 
-  if (!job || job.id !== id) return <div className="sect"><h3>{title}</h3><p>Reading the log ...</p></div>;
-  const word = { done: "passed" }[job.status] || statusWord(job.status);
+  // A new run is what you want to see, also when you were reading an old one.
+  useEffect(() => { setPick(null); }, [id]);
+
+  // Asked for by id: the list of recent jobs is short, and a step with many units fills it.
+  useEffect(() => {
+    if (!show) return undefined;
+    let gone = false;
+    const read = () => fetch(`/api/jobs/${show}${q}`).then(r => r.json()).then(r => { if (!gone) setJob(r.job); }).catch(() => {});
+    read();
+    const t = active && show === id ? setInterval(read, 1500) : null;
+    return () => { gone = true; clearInterval(t); };
+  }, [show, id, status, active, q]);
+
+  const ready = job && job.id === show;
+  if (!show) return <div className="sect runs"><p>{none}</p></div>;
   return (
-    <div className="sect">
-      <h3>{title} · {word}{job.finished ? ` · ${new Date(job.finished).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}` : ""}</h3>
-      <div className="log">{job.log || "(no output yet)"}</div>
+    <div className="sect runs">
+      <h3>
+        {pick ? "Earlier run" : "Last run"}
+        {ready && <> · {nameOf(job)} · <span className={"status " + dot(job)}>{word(job)}</span>{job.finished ? ` · ${when(job.finished)}` : ""}</>}
+        {pick && <button className="link" onClick={() => setPick(null)}>Show the last run</button>}
+      </h3>
+      {ready && job.accepted && <p>Accepted by {job.accepted.by}: {job.accepted.why}</p>}
+      {ready && current && job.version && job.version !== current && <p>This run judged another version of the file.</p>}
+      <div className="log">{ready ? job.log || "(no output yet)" : "Reading the log ..."}</div>
+      <h4>{runs.length === 1 ? "1 run" : `All ${runs.length} runs`}</h4>
+      <div className="runlist">
+        {runs.map(r => (
+          <button key={r.id} className={r.id === show ? "sel" : ""} aria-current={r.id === show} onClick={() => setPick(r.id === id ? null : r.id)}>
+            <span className={"dot " + dot(r)} />
+            <span className="when">{when(r.finished || r.created)}</span>
+            <span>{word(r)}</span>
+            <span className="what">{nameOf(r)}{r.accepted ? ` · ${r.accepted.by}` : ""}</span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
