@@ -3,6 +3,7 @@ import dynamic from "next/dynamic";
 import { useState } from "react";
 import JobLog from "./job-log";
 import Section from "./section";
+import { statusWord } from "../lib/units";
 import { actionTitle, isForUnit, isOffered, actionsOf } from "../lib/offers";
 
 // Only an action that asks something needs the form, and it is large.
@@ -10,15 +11,16 @@ const ActionForm = dynamic(() => import("./action-form"), { ssr: false, loading:
 
 export const busy = did => Boolean(did) && (did.status === "queued" || did.status === "running");
 
-// What the game can do for a step, or for one unit: a button per action, the
-// form of the one you opened, and what was done before.
+// What the game can do for a step, or for one unit: a button per action and the
+// form of the one you opened. A step gets a section with what was done before; for
+// a unit that is DoneBefore, so that the page decides where it goes.
 export default function Actions({ step, unit = null, did, pictureOf, q, refresh }) {
   const [open, setOpen] = useState(null);    // the action whose form is open
   const [err, setErr] = useState(null);
   const [sent, setSent] = useState(null);    // what the last form held, for when it didn't work
   const mine = actionsOf(step).filter(a => isForUnit(step, a) === Boolean(unit));
   const now = unit ? mine.filter(a => isOffered(unit, a.id)) : mine;
-  if (!mine.length || (unit && !now.length && !did)) return null;
+  if (!mine.length || (unit && !now.length)) return null;
 
   const valuesOf = action => (unit && unit.values ? unit.values[action.id] : undefined);
   // What you filled in isn't lost when the command fails, unless the game's own answer changed since.
@@ -51,15 +53,28 @@ export default function Actions({ step, unit = null, did, pictureOf, q, refresh 
           <button key={a.id} className="btn purple action" title={a.help} disabled={busy(did)} aria-expanded={a.input ? open === a.id : undefined}
             onClick={() => (a.input ? setOpen(open === a.id ? null : a.id) : send(a))}>{actionTitle(a)}{a.input ? " ..." : ""}</button>
         ))}
-        {!now.length && <p>Nothing to do now.</p>}
       </div>
       {err && <div className="uniterr" role="alert">{err}</div>}
       {asking && <ActionForm key={asking.id} action={asking} values={startOf(asking)} sheets={unit ? unit.sheets : undefined} pictureOf={pictureOf} disabled={busy(did)} onSend={input => send(asking, input)} onClose={() => setOpen(null)} />}
-      {did && <JobLog id={did.jobId} status={did.status} step={step.id} unit={unit ? unit.id : null} kind="action" q={q} />}
     </>
   );
   const help = now.filter(a => a.help).map(a => [actionTitle(a), a.help]);
-  return unit
-    ? <section aria-label="Actions"><header><h4>Actions</h4></header>{body}</section>
-    : <Section title="Actions" note="They never mark the step as passed: only the gate does" help={help}>{body}</Section>;
+  if (unit) return <div className="unitactions">{body}</div>;
+  return (
+    <Section title="Actions" note="They never mark the step as passed: only the gate does" help={help}>
+      {body}
+      {did && <JobLog id={did.jobId} status={did.status} step={step.id} kind="action" q={q} />}
+    </Section>
+  );
+}
+
+// What the game was asked to do with a unit. Folded, unless it is at work or went wrong.
+export function DoneBefore({ step, unit, did, q }) {
+  if (!did) return null;
+  return (
+    <details className="donebefore" open={busy(did) || did.status === "failed" || did.status === "norun"}>
+      <summary>Last action <span className={"status " + did.status}>{statusWord(did.status)}</span></summary>
+      <JobLog id={did.jobId} status={did.status} step={step.id} unit={unit.id} kind="action" q={q} />
+    </details>
+  );
 }

@@ -86,3 +86,25 @@ export function agentPrompt({ job, step, projectName, report }) {
   ];
   return parts.filter(Boolean).join("\n\n") + "\n";
 }
+
+const sheetLine = (what, view) => view && `${what}: ${view.file} (a sheet of ${view.frames} pictures, ${view.columns} in a row, each ${view.cell.join(" x ")})`;
+
+// The task when a new version is not good enough, in the words of the person who
+// looked at it. `job` is the action that made the version, when it is known.
+export function redoPrompt({ step, unit, job, projectName, words }) {
+  const next = unit.next || {};
+  const tail = job ? linesOf(job.log || "").slice(-TAIL) : [];
+  return [
+    `In ${projectName}, a new version of "${unit.title || unit.id}" waits for my choice, and it is not good enough. Make a better one.`,
+    `What is wrong with it: ${words.trim()}`,
+    [job && `Project folder: ${job.cwd}`, `Step: ${step.name}`, sheetLine("In the game now", unit.view), sheetLine("The new version", next.view)].filter(Boolean).join("\n"),
+    job && job.cmd && `The last command here, from that folder: ${job.cmd}${tail.length ? `\nIt said:\n${tail.join("\n")}` : ""}`,
+    `It has to pass this: ${step.gate.criteria}`,
+    [
+      "Look at both sheets first, and tell me what you think causes it.",
+      "Fix the tool that made it, so others made the same way get better too. Don't loosen a check.",
+      "Leave the result as a new version that waits for my choice. Don't put it in the game: I compare them on the board.",
+      "Tell me what you changed, and what I should look at.",
+    ].join("\n"),
+  ].filter(Boolean).join("\n\n") + "\n";
+}

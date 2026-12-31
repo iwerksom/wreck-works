@@ -1,10 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
-import Actions from "./actions";
+import Actions, { DoneBefore } from "./actions";
 import Accept from "./accept";
+import Compare from "./compare";
+import { Duo, Pane } from "./duo";
 import JobLog from "./job-log";
 import Section from "./section";
 import Player from "./player";
+import Versions from "./versions";
 import { isDue, statusWord } from "../lib/units";
 
 // The units of one step: a status per clip, map or level, under a heading per
@@ -18,9 +21,10 @@ export function countUnits(list) {
   return { all: all.length, made, passed: all.filter(s => s === "passed").length, failed: all.filter(s => s === "failed").length };
 }
 
-export default function Units({ step, list, first, project, q, refresh }) {
+export default function Units({ step, list, first, project, projectName, q, refresh }) {
   const [sel, setSel] = useState(first || null);
   const [err, setErr] = useState(null);
+  const [comparing, setComparing] = useState(null);   // the unit whose versions are side by side
   const [accepting, setAccepting] = useState(null);   // the units in the form
 
   async function send(body) {
@@ -50,6 +54,14 @@ export default function Units({ step, list, first, project, q, refresh }) {
   useEffect(() => { if (picked) setSel(picked); }, [picked]);
 
   const pictureOf = which => `/api/picture?${new URLSearchParams({ project, step: step.id, unit: unit.id, ...which })}`;
+
+  // The two versions a unit can have: the one in the game, and one that waits for a choice.
+  const inGame = unit && unit.view && EXISTS(now.status) ? { title: "In the game", view: unit.view, src: pictureOf() } : null;
+  const waiting = unit && unit.next ? { title: unit.next.title || "The new version", note: unit.next.message, view: unit.next.view, src: pictureOf({ which: "next" }) } : null;
+  const choosing = Boolean(inGame && waiting);
+  // Chosen: the next version of this unit doesn't open the window by itself.
+  useEffect(() => { if (!choosing) setComparing(null); }, [choosing]);
+  const actions = unit && { step, unit, did: now.action, pictureOf: sheet => pictureOf({ sheet }), q, refresh };
 
   const groups = new Map();
   for (const u of list.units) {
@@ -96,6 +108,7 @@ export default function Units({ step, list, first, project, q, refresh }) {
       {unit && (
         <Section title="One at a time" help={[
           ["The list", "Pick one to see it play, with its gate's log and earlier runs beside it."],
+          ["COMPARE AND CHOOSE", "Appears when a new version waits. Shows it beside the one in the game, with what you can do about it, and a prompt to copy when it is not good enough."],
           ["ACCEPT ONLY THIS ONE", "Appears when the open one failed. Does the same as ACCEPT KNOWN ISSUES above, for this one alone."],
           ["RUN GATE ON THIS ONE", "Checks the open one again, for example after you replaced its file."],
         ]}>
@@ -120,40 +133,32 @@ export default function Units({ step, list, first, project, q, refresh }) {
           </div>
 
           <div className="unitbody">
-            <div className="split">
-              <section aria-label={unit.title || unit.id}>
-                <header>
-                  <h4>{unit.title || unit.id}</h4>
-                  <span className={"status " + now.status}>{statusWord(now.status)}</span>
-                  {acceptable.includes(unit) && <button className="btn purple" title="Say that this one is good enough, with your name and a reason" onClick={() => setAccepting([unit])}>ACCEPT ONLY THIS ONE ...</button>}
-                </header>
-                {unit.message && <p>{unit.message}</p>}
-                {unit.view && EXISTS(now.status) && (
-                  <Player key={unit.id + unit.version} view={unit.view} title={unit.title || unit.id}
-                    src={pictureOf()} />
-                )}
-              </section>
-              {unit.next && (
-                <section aria-label="The new version">
-                  <header><h4>{unit.next.title || "A new version waits for your choice"}</h4></header>
-                  {unit.next.message && <p>{unit.next.message}</p>}
-                  {unit.next.view && (
-                    <Player key={unit.id + unit.next.version} view={unit.next.view} title={unit.next.title || "The new version"}
-                      src={pictureOf({ which: "next" })} />
-                  )}
-                </section>
-              )}
-              <Actions key={unit.id} step={step} unit={unit} did={now.action} pictureOf={sheet => pictureOf({ sheet })} q={q} refresh={refresh} />
+            <Duo>
+              <Pane title={unit.title || unit.id} status={{ is: now.status, word: statusWord(now.status) }} note={unit.message || (!inGame && waiting ? waiting.note : null)}
+                actions={choosing
+                  ? <div className="btnrow"><button className="btn purple" title="See both side by side, and choose" onClick={() => setComparing(unit.id)}>COMPARE AND CHOOSE ...</button></div>
+                  : <Actions key={unit.id} {...actions} />}>
+                {choosing
+                  ? <Versions key={unit.id + unit.version + unit.next.version} now={inGame} next={waiting} />
+                  : (inGame || waiting) && <Player key={unit.id + unit.version + (inGame ? "" : unit.next.version)} view={(inGame || waiting).view} title={(inGame || waiting).title} src={(inGame || waiting).src} />}
+                <DoneBefore key={"did" + unit.id} step={step} unit={unit} did={now.action} q={q} />
+              </Pane>
               {EXISTS(now.status) && step.gate.unit_cmd && (
-                <section aria-label="Its gate">
-                  <header>
-                    <h4>Its gate</h4>
+                <Pane title="Its gate" actions={
+                  <div className="btnrow">
                     <button className="btn" title="Check this one again" disabled={now.status === "running" || now.status === "queued"} onClick={() => send({ kind: "gate", unitId: unit.id })}>RUN GATE ON THIS ONE</button>
-                  </header>
+                    {acceptable.includes(unit) && <button className="btn purple" title="Say that this one is good enough, with your name and a reason" onClick={() => setAccepting([unit])}>ACCEPT ONLY THIS ONE ...</button>}
+                  </div>
+                }>
                   <JobLog key={unit.id} id={now.jobId} status={now.status} step={step.id} unit={unit.id} current={unit.version} q={q} />
-                </section>
+                </Pane>
               )}
-            </div>
+            </Duo>
+            {choosing && comparing === unit.id && (
+              <Compare key={unit.id + unit.next.version} step={step} unit={unit} did={now.action} now={inGame} next={waiting} projectName={projectName} q={q} onClose={() => setComparing(null)}>
+                <Actions {...actions} />
+              </Compare>
+            )}
           </div>
         </div>
         </Section>

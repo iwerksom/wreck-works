@@ -297,7 +297,11 @@ The list says for each unit which of the step's [actions](#actions) make sense n
 ```
 
 - **`values`** fills in an action's form with how things are now, by the action's id. Without it, the schema's defaults count.
-- **`next`** is a version that waits for a person's choice. The board plays it beside the one in the game. It needs a `version` of its own.
+- **`next`** is a version that waits for a person's choice. It needs a `version` of its own. The page switches between it and the one in the
+  game, and **COMPARE AND CHOOSE** opens a window with the two side by side and the unit's actions. With the same `frames`, `fps` and
+  `loop`, one set of controls moves both. `title` is its heading, and `message` a short note beside it.
+- In that window a person can also say what is wrong with the new version. **COPY PROMPT** puts those words in a task for an AI agent, with
+  both sheets and the last action's command and output. To try again on the board itself, offer an action with an [`input`](#actions).
 - The list is read again before an action starts. If the unit no longer offers it, or `next` has another version than the one on screen,
   nothing is done.
 - **`sheets`** are pictures that an action's form works on, by name. See [picking frames](#picking-frames).

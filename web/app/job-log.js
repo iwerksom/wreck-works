@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { Duo } from "./duo";
 import GateReport from "./gate-report";
 import { statusWord } from "../lib/units";
 
@@ -67,9 +68,9 @@ export default function JobLog({ id, status, step, unit = null, current = null, 
   );
   if (!report || !ready || job.kind !== "gate") return runsBox;
   return (
-    <div className="reportsplit">
+    <Duo>
       <GateReport job={job} earlier={Boolean(pick)} {...report} />
       {runsBox}
-    </div>
+    </Duo>
   );
 }

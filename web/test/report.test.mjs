@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { agentPrompt, headline, readReport } from "../lib/report.js";
+import { agentPrompt, headline, readReport, redoPrompt } from "../lib/report.js";
 
 const REPO = `$ cd /games/margin
 $ python.exe tools/ci/checks.py
@@ -54,4 +54,13 @@ test("without a named check the prompt gets the end of the console", () => {
   const text = agentPrompt({ job: j, step, projectName: "G", report: readReport(j.log) });
   assert.match(text, /could not run in G/);
   assert.match(text, /console output:\nerror CS0103\n/);
+});
+
+test("the prompt for another try holds the person's words, both sheets and what made it", () => {
+  const view = { file: "a.jpg", frames: 41, columns: 8, cell: [257, 375] };
+  const unit = { id: "x/walk", title: "X: walk", view, next: { version: "2", view: { ...view, file: "b.jpg" } } };
+  const j = { cwd: "/games/margin", cmd: "repair x walk", log: "$ cd /games/margin\n1035 px before, 0 px now\n[exit 3]\n" };
+  const text = redoPrompt({ step, unit, job: j, projectName: "The Margin", words: " the shoes are white " });
+  for (const part of ["\"X: walk\"", "wrong with it: the shoes are white\n", "In the game now: a.jpg", "The new version: b.jpg", "repair x walk\nIt said:\n1035 px", "waits for my choice"]) assert.ok(text.includes(part), part);
+  assert.ok(redoPrompt({ step, unit, job: null, projectName: "G", words: "x" }).includes("b.jpg"));
 });
