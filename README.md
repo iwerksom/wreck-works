@@ -69,6 +69,9 @@ Then pick a step and:
 
 - **RUN GATE** — enqueues the step's gate; the worker runs it in the *project*
   directory and streams the log back. Green dot = gate passed, blue square = the gate could not run.
+- **RUN TOOL** — for a step with a `run` command: starts the tool that makes the work. Only the gate can mark the step as passed.
+- A step goes **out of date** when an input changed, or its tool ran, after the last result: see
+  [`docs/PIPELINE-SCHEMA.md`](docs/PIPELINE-SCHEMA.md#when-a-result-goes-out-of-date).
 - A step can have **many units**, such as one per clip or level, each with its own gate
   result: see [`docs/PIPELINE-SCHEMA.md`](docs/PIPELINE-SCHEMA.md#a-step-with-units).
   A made unit plays on the board at the speed it has in the game.
@@ -140,7 +143,7 @@ every API request, the worker's included, gets a 403. This is DNS-rebinding
 protection, not authentication; see `docs/CLOUD-SANDBOX.md`.
 
 A deployed panel also cannot read project files for artifact previews or LLM
-step inputs; that path assumes the panel and the projects share a filesystem.
+step inputs, or notice that an input changed; that path assumes the panel and the projects share a filesystem.
 Run the panel locally while that matters. LLM steps themselves are fine
 serverless — they are just API calls.
 

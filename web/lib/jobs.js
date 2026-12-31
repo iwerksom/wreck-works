@@ -1,4 +1,5 @@
 // Adding jobs to a project's queue, and what a finished job means for its step.
+import { lookAtInputs } from "./inputs.js";
 import { fillCommand, hasUnits, isActive, isDue, parseUnits, unitStates, verdict } from "./units.js";
 
 function push(db, project, step, job) {
@@ -16,10 +17,21 @@ function push(db, project, step, job) {
 }
 
 export function queueStepGate(db, project, step, briefVersion = null) {
-  const job = push(db, project, step, { kind: "gate", cmd: step.gate.cmd });
+  const job = push(db, project, step, { kind: "gate", cmd: step.gate.cmd, inputs: step.inputs || [] });
   db.steps[step.id] = Object.assign({}, db.steps[step.id], { status: "queued", lastJobId: job.id, briefVersion });
   return job;
 }
+
+// The tool that makes the step's work. It never says whether the work is good:
+// see claimJob and finishJob, which leave the step's result to its gate.
+export function queueRun(db, project, step) {
+  if (activeRun(db, step.id)) throw new Error("the tool is already queued or running; RESET drops one that a stopped worker left behind");
+  const job = push(db, project, step, { kind: "run", cmd: step.run.cmd });
+  if (hasUnits(step)) queueUnitList(db, project, step);    // what it made, and in which version
+  return job;
+}
+
+export const activeRun = (db, stepId) => db.jobs.find(j => j.stepId === stepId && j.kind === "run" && isActive(j)) || null;
 
 // Read the list again. One that is still waiting its turn will do.
 export function queueUnitList(db, project, step) {
@@ -89,24 +101,28 @@ export function queueAccept(db, project, step, { unitIds, by, why }) {
 
 // A person's verdict on a step, kept with the runs so the history has it.
 export function signOff(db, project, step, { passed, note, briefVersion = null }) {
+  if (passed && activeRun(db, step.id)) throw new Error("the tool is still at work on this step; wait for it, then look again");
   const now = Date.now();
   const job = push(db, project, step, {
     kind: "review", cmd: null, status: passed ? "done" : "failed", log: note, claimed: now, finished: now,
   });
-  db.steps[step.id] = { ...db.steps[step.id], status: passed ? "passed" : "failed", note, briefVersion, lastJobId: job.id };
+  db.steps[step.id] = { ...db.steps[step.id], status: passed ? "passed" : "failed", note, briefVersion, lastJobId: job.id,
+    inputs: lookAtInputs(project.root, step.inputs), remade: Boolean(activeRun(db, step.id)) };
   return job;
 }
 
-// A step's runs, or one unit's, newest first and without their logs.
-export function runsOf(db, stepId, unitId = null) {
+// A step's gate runs and sign-offs, or one unit's, newest first and without
+// their logs. With kind "run", the runs of the step's tool instead.
+export function runsOf(db, stepId, unitId = null, kind = null) {
   return db.jobs
-    .filter(j => j.stepId === stepId && j.kind !== "units" && (j.unitId || null) === unitId)
-    .map(({ log, cwd, cmd, ...run }) => run)
+    .filter(j => j.stepId === stepId && (kind === "run" ? j.kind === "run" : !["units", "run"].includes(j.kind)) && (j.unitId || null) === unitId)
+    .map(({ log, cwd, cmd, inputs, seen, ...run }) => run)
     .reverse();
 }
 
 // The oldest queued job, marked as running. A unit's gate takes the unit's
-// version now, from the list that was read just before it.
+// version now, from the list that was read just before it. A step's gate takes
+// what the inputs look like now, so one that changes meanwhile shows afterwards.
 export function claimJob(db, project) {
   for (const job of db.jobs) {
     if (job.status !== "queued") continue;
@@ -123,8 +139,12 @@ export function claimJob(db, project) {
         continue;
       }
       job.version = unit.version;
+    } else if (job.kind === "run") {
+      // From here on the work may differ from what the gate judged.
+      db.steps[job.stepId] = { ...db.steps[job.stepId], remade: true };
     } else if (job.kind !== "units") {
-      db.steps[job.stepId] = Object.assign({}, db.steps[job.stepId], { status: "running" });
+      job.seen = lookAtInputs(project.root, job.inputs);
+      db.steps[job.stepId] = { ...db.steps[job.stepId], status: "running", remade: false };
     }
     job.status = "running";
     job.claimed = Date.now();
@@ -157,7 +177,8 @@ export function finishJob(db, job, { status, exitCode = null, output = "" }) {
   }
   // A job that never got an exit code was not stopped by its gate.
   const result = passed ? "passed" : exitCode === 0 ? "failed" : verdict(exitCode, job.cmd);
-  if (job.kind === "gate" && result === "norun") job.status = "norun";
+  if (["gate", "run"].includes(job.kind) && result === "norun") job.status = "norun";
+  if (job.kind === "run") return;    // making something is not judging it
   if (job.unitId) {
     db.unitResults = db.unitResults || {};
     const results = (db.unitResults[job.stepId] = db.unitResults[job.stepId] || {});
@@ -165,14 +186,13 @@ export function finishJob(db, job, { status, exitCode = null, output = "" }) {
     return;
   }
   const st = db.steps[job.stepId] || {};
-  if (job.kind === "gate") st.status = result;
+  if (job.kind === "gate") Object.assign(st, { status: result, inputs: job.seen });
   else st.status = status === "done" ? "review" : "failed";
   db.steps[job.stepId] = st;
 }
 
 // RESET: forget the results, and drop jobs that a stopped worker left behind.
 export function resetStep(db, step) {
-  if (!hasUnits(step)) return;
-  if (db.unitResults) delete db.unitResults[step.id];
+  if (hasUnits(step) && db.unitResults) delete db.unitResults[step.id];
   for (const j of db.jobs) if (j.stepId === step.id && isActive(j)) j.status = "cancelled";
 }

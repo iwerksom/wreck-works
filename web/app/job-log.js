@@ -3,14 +3,15 @@ import { useEffect, useState } from "react";
 import { statusWord } from "../lib/units";
 
 const when = t => new Date(t).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
-const word = run => (run.status === "done" ? (run.kind === "llm" ? "proposal saved" : "passed") : statusWord(run.status));
-const dot = run => (run.status === "done" ? "passed" : run.status === "cancelled" ? "todo" : run.status);
-const KINDS = { review: "Sign-off", llm: "LLM step" };
+const word = run => (run.status === "done" ? (run.kind === "llm" ? "proposal saved" : run.kind === "run" ? "finished" : "passed") : statusWord(run.status));
+const dot = run => (run.status === "done" ? (run.kind === "run" ? "done" : "passed") : run.status === "cancelled" ? "todo" : run.status);
+const KINDS = { review: "Sign-off", llm: "LLM step", run: "Tool" };
 const nameOf = run => (run.accepted ? "Accepted, then gate" : KINDS[run.kind] || "Gate");
 
 // The runs of one step or one unit: the log of the one you picked, or else the
-// last, and a list of them all. `current` is the unit's version now.
-export default function JobLog({ id, status, step, unit = null, current = null, q, none = "Not run yet." }) {
+// last, and a list of them all. `current` is the unit's version now. With kind
+// "run" it shows the step's tool instead of its gate.
+export default function JobLog({ id, status, step, unit = null, current = null, kind = null, q, none = "Not run yet." }) {
   const [runs, setRuns] = useState([]);
   const [pick, setPick] = useState(null);     // an earlier run, or null for the last one
   const [job, setJob] = useState(null);
@@ -19,10 +20,10 @@ export default function JobLog({ id, status, step, unit = null, current = null, 
 
   useEffect(() => {
     let gone = false;
-    const ask = new URLSearchParams({ step, ...(unit ? { unit } : {}) });
+    const ask = new URLSearchParams({ step, ...(unit ? { unit } : {}), ...(kind ? { kind } : {}) });
     fetch(`/api/jobs${q}&${ask}`).then(r => r.json()).then(r => { if (!gone) setRuns(r.runs || []); }).catch(() => {});
     return () => { gone = true; };
-  }, [id, status, step, unit, q]);
+  }, [id, status, step, unit, kind, q]);
 
   // A new run is what you want to see, also when you were reading an old one.
   useEffect(() => { setPick(null); }, [id]);
