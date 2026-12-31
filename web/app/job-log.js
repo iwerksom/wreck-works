@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import GateReport from "./gate-report";
 import { statusWord } from "../lib/units";
 
 const when = t => new Date(t).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
@@ -10,8 +11,9 @@ const nameOf = run => (run.accepted ? "Accepted, then gate" : run.title || KINDS
 
 // The runs of one step or one unit: the log of the one you picked, or else the
 // last, and a list of them all. `current` is the unit's version now. With kind
-// "action" it shows what the game was asked to do instead of the gate.
-export default function JobLog({ id, status, step, unit = null, current = null, kind = null, q, none = "Not run yet." }) {
+// "action" it shows what the game was asked to do instead of the gate. With
+// `report` ({ step, projectName }) a gate's run gets a summary, left of its console.
+export default function JobLog({ id, status, step, unit = null, current = null, kind = null, q, none = "Not run yet.", report = null }) {
   const [runs, setRuns] = useState([]);
   const [pick, setPick] = useState(null);     // an earlier run, or null for the last one
   const [job, setJob] = useState(null);
@@ -40,7 +42,7 @@ export default function JobLog({ id, status, step, unit = null, current = null, 
 
   const ready = job && job.id === show;
   if (!show) return <div className="sect runs"><p>{none}</p></div>;
-  return (
+  const runsBox = (
     <div className="sect runs">
       <h3>
         {pick ? "Earlier run" : "Last run"}
@@ -61,6 +63,13 @@ export default function JobLog({ id, status, step, unit = null, current = null, 
           </button>
         ))}
       </div>
+    </div>
+  );
+  if (!report || !ready || job.kind !== "gate") return runsBox;
+  return (
+    <div className="reportsplit">
+      <GateReport job={job} earlier={Boolean(pick)} {...report} />
+      {runsBox}
     </div>
   );
 }
