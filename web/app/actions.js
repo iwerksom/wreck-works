@@ -12,12 +12,20 @@ export const busy = did => Boolean(did) && (did.status === "queued" || did.statu
 
 // What the game can do for a step, or for one unit: a button per action, the
 // form of the one you opened, and what was done before.
-export default function Actions({ step, unit = null, did, q, refresh }) {
+export default function Actions({ step, unit = null, did, pictureOf, q, refresh }) {
   const [open, setOpen] = useState(null);    // the action whose form is open
   const [err, setErr] = useState(null);
+  const [sent, setSent] = useState(null);    // what the last form held, for when it didn't work
   const mine = actionsOf(step).filter(a => isForUnit(step, a) === Boolean(unit));
   const now = unit ? mine.filter(a => isOffered(unit, a.id)) : mine;
   if (!mine.length || (unit && !now.length && !did)) return null;
+
+  const valuesOf = action => (unit && unit.values ? unit.values[action.id] : undefined);
+  // What you filled in isn't lost when the command fails, unless the game's own answer changed since.
+  function startOf(action) {
+    const again = sent && sent.id === action.id && did && ["failed", "norun", "cancelled"].includes(did.status) && sent.from === JSON.stringify(valuesOf(action));
+    return again ? sent.input : valuesOf(action);
+  }
 
   async function send(action, input) {
     setErr(null);
@@ -27,6 +35,7 @@ export default function Actions({ step, unit = null, did, q, refresh }) {
         body: JSON.stringify({ stepId: step.id, kind: "action", actionId: action.id, ...(unit ? { unitId: unit.id } : {}), ...(input ? { input } : {}) }),
       });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+      if (input) setSent({ id: action.id, input, from: JSON.stringify(valuesOf(action)) });
       setOpen(null);
     } catch (e) {
       setErr(e.message);
@@ -45,7 +54,7 @@ export default function Actions({ step, unit = null, did, q, refresh }) {
         {!now.length && <p>Nothing to do now.</p>}
       </div>
       {err && <div className="uniterr" role="alert">{err}</div>}
-      {asking && <ActionForm key={asking.id} action={asking} values={unit && unit.values ? unit.values[asking.id] : undefined} disabled={busy(did)} onSend={input => send(asking, input)} onClose={() => setOpen(null)} />}
+      {asking && <ActionForm key={asking.id} action={asking} values={startOf(asking)} sheets={unit ? unit.sheets : undefined} pictureOf={pictureOf} disabled={busy(did)} onSend={input => send(asking, input)} onClose={() => setOpen(null)} />}
       {did && <JobLog id={did.jobId} status={did.status} step={step.id} unit={unit ? unit.id : null} kind="action" q={q} />}
     </>
   );

@@ -119,7 +119,8 @@ command, and the board draws the button, the form and the log. So a game's tool 
   gets into the shell command. An action without `input` starts at once and gets `{}`.
 - **`ui`** is a [`uiSchema`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/uiSchema) of react-jsonschema-form. JSON
   Schema describes data; `ui` names the widget for what a plain field can't do. A widget is part of the board, and is named after what it
-  does, never after a game.
+  does, never after a game. There is one so far, [`frames`](#picking-frames). The text on the form's button is
+  `"ui:submitButtonOptions": { "submitText": "Save in the game" }`; without it, it is the action's title.
 - It runs like a gate: in the project's folder, on the worker, with its own log and history. The [exit codes](#exit-codes) mean the same, and
   **3 means that a person has to choose first**. Then offer the choices as actions.
 - While one is queued or running, the step can't be signed off as passed. A gate that is queued meanwhile waits for it.
@@ -274,8 +275,72 @@ The list says for each unit which of the step's [actions](#actions) make sense n
 - **`next`** is a version that waits for a person's choice. The board plays it beside the one in the game. It needs a `version` of its own.
 - The list is read again before an action starts. If the unit no longer offers it, or `next` has another version than the one on screen,
   nothing is done.
+- **`sheets`** are pictures that an action's form works on, by name. See [picking frames](#picking-frames).
 - **`order`** in a `view` names the cells to play, counted from 0, when the sheet holds more than the move, such as every frame of a clip.
   `frames` is then the length of `order`.
+
+### Picking frames
+
+The `frames` widget shows every frame of a clip as a tile. You click frames in or out, take a range, put marks on them, and see the result
+play at its speed in the game. Frames, marks, speed and loop change what you see together, so the widget edits **one object** that holds all
+four. That is why `ui` names it with `ui:field`; react-jsonschema-form has `ui:widget` for single values only.
+
+```jsonc
+"input": {
+  "type": "object",
+  "required": ["clip", "pick"],
+  "properties": {
+    "clip": { "type": "string" },                       // which clip the numbers belong to, see below
+    "pick": {
+      "type": "object",
+      "required": ["frames", "fps"],
+      "properties": {
+        "frames": { "type": "array", "items": { "type": "integer" }, "minItems": 2 },
+        "marks": { "type": "object", "properties": { "hit": { "title": "the blow lands", "type": "array", "items": { "type": "integer" } } } },
+        "fps": { "title": "Frames a second", "enum": [12, 24] },
+        "loop": { "title": "Loops", "type": "boolean" }
+      }
+    },
+    "height": { "title": "Hands at height", "type": "number" }   // what only this game needs is a plain field
+  }
+},
+"ui": {
+  "clip": { "ui:widget": "hidden" },
+  "pick": { "ui:field": "frames", "ui:options": { "sheet": "clip" } }     // the name of the sheet in the list
+}
+```
+
+The list of units gives the sheet of tiles, and how the picks are now:
+
+```json
+{
+  "id": "lee/walk", "status": "made", "version": "45bb0d01115426f0",
+  "actions": ["tune"],
+  "values": { "tune": { "clip": "bfe992112f6d", "pick": { "frames": [33, 35, 37], "marks": { "hit": [35] }, "fps": 12, "loop": true } } },
+  "sheets": {
+    "clip": {
+      "kind": "sheet", "file": "work/tiles.jpg", "cell": [240, 134], "columns": 10, "frames": 97,
+      "speed": { "loop": { "12": 18, "24": 36 }, "once": { "12": 24, "24": 48 } },
+      "title": "lee_walk_v2.mp4", "message": "Look at the feet."
+    }
+  }
+}
+```
+
+- **`frames` and `marks` are the numbers on the tiles**, counted from 0, so a mark stays on its picture when another frame is left out. This
+  differs from the `marks` of a `view`, which are places in what is played. The game translates if it needs places.
+- A marked frame is always kept, and leaving a frame out removes its marks. A range moves each mark to the nearest frame that is kept.
+  Fewer than `minItems` frames can't be picked by clicking.
+- **What the schema doesn't have isn't drawn**: leave out `marks` or `loop` if the game has none. Each property of `marks` is a kind of mark.
+- **A sheet** is written like a `view`, but its `frames` is every tile, and it has no `fps` or `order`. `title` and `message` are shown
+  above the tiles.
+- **`speed`** gives the frames a second in the game for each `fps` that can be chosen, for a move that loops and one that plays once. Without
+  a number there, it plays at the chosen `fps`.
+- **The picture** comes from `/api/picture?step=&unit=&sheet=clip`. A request names a sheet in the unit's list, never a file, and the file has
+  to be a picture inside the game's folder, as for a `view`.
+- **The list may change while the form is open.** So put something in the values that says which clip the numbers belong to, hidden in the form,
+  and let the command refuse another one. If the command fails, the form opens again with what you filled in.
+- A field that depends on the pick, such as a walk speed for loops only, is JSON Schema's own `if` and `then`.
 
 ### Accepting a known fault
 
