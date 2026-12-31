@@ -14,6 +14,14 @@ function typeOf(buf) {
   return null;
 }
 
+// Which file of a unit is asked for. A request names a view or a sheet that the
+// game listed, never a file.
+export function fileOf(unit, { which, sheet } = {}) {
+  if (sheet) return unit.sheets && Object.hasOwn(unit.sheets, sheet) && unit.sheets[sheet] ? unit.sheets[sheet].file : undefined;
+  const view = which === "next" ? unit.next && unit.next.view : unit.view;
+  return view ? view.file : undefined;
+}
+
 // A path the game gave -> the real file, or a reason why not.
 export function fileInside(root, file) {
   let real;

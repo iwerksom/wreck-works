@@ -49,6 +49,8 @@ export default function Units({ step, list, first, project, q, refresh }) {
   const picked = unit ? unit.id : null;
   useEffect(() => { if (picked) setSel(picked); }, [picked]);
 
+  const pictureOf = which => `/api/picture?${new URLSearchParams({ project, step: step.id, unit: unit.id, ...which })}`;
+
   const groups = new Map();
   for (const u of list.units) {
     const g = (step.group_by && (u.labels || {})[step.group_by]) || "";
@@ -128,7 +130,7 @@ export default function Units({ step, list, first, project, q, refresh }) {
                 {unit.message && <p>{unit.message}</p>}
                 {unit.view && EXISTS(now.status) && (
                   <Player key={unit.id + unit.version} view={unit.view} title={unit.title || unit.id}
-                    src={`/api/picture?${new URLSearchParams({ project, step: step.id, unit: unit.id })}`} />
+                    src={pictureOf()} />
                 )}
               </section>
               {unit.next && (
@@ -137,11 +139,11 @@ export default function Units({ step, list, first, project, q, refresh }) {
                   {unit.next.message && <p>{unit.next.message}</p>}
                   {unit.next.view && (
                     <Player key={unit.id + unit.next.version} view={unit.next.view} title={unit.next.title || "The new version"}
-                      src={`/api/picture?${new URLSearchParams({ project, step: step.id, unit: unit.id, which: "next" })}`} />
+                      src={pictureOf({ which: "next" })} />
                   )}
                 </section>
               )}
-              <Actions key={unit.id} step={step} unit={unit} did={now.action} q={q} refresh={refresh} />
+              <Actions key={unit.id} step={step} unit={unit} did={now.action} pictureOf={sheet => pictureOf({ sheet })} q={q} refresh={refresh} />
               {EXISTS(now.status) && step.gate.unit_cmd && (
                 <section aria-label="Its gate">
                   <header>

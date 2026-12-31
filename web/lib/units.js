@@ -56,6 +56,7 @@ export function parseUnits(text) {
       throw new Error(`unit ${u.id} is made but has no version`);
     }
     if (u.actions !== undefined && !Array.isArray(u.actions)) throw new Error(`the actions of unit ${u.id} are not a list`);
+    if (u.sheets !== undefined && (!u.sheets || typeof u.sheets !== "object" || Array.isArray(u.sheets))) throw new Error(`the sheets of unit ${u.id} are not named`);
     if (u.next && (typeof u.next.version !== "string" || !u.next.version)) throw new Error(`the next version of unit ${u.id} has no version`);
   }
   return { units: raw.units, unmatched: Array.isArray(raw.unmatched) ? raw.unmatched : [] };
