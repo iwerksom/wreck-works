@@ -78,7 +78,7 @@ Then pick a step and:
   [`docs/PIPELINE-SCHEMA.md`](docs/PIPELINE-SCHEMA.md#when-a-result-goes-out-of-date).
 - A step can have **many units**, such as one per clip or level, each with its own gate
   result: see [`docs/PIPELINE-SCHEMA.md`](docs/PIPELINE-SCHEMA.md#a-step-with-units).
-  A made unit plays on the board at the speed it has in the game.
+  A made unit plays on the board at the speed it has in the game. It starts paused; PLAY or Space starts and stops it.
 - **COMPARE AND CHOOSE** — a new version waits: see it beside the one in the game, use it or not, or copy a prompt that says what is wrong.
 - **ACCEPT** — a person accepts known faults by name and with a reason, through the game's own gate.
 - Every run is kept: pick an earlier one under the last run's log.

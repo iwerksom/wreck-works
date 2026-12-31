@@ -107,7 +107,8 @@ export default function Units({ step, list, first, project, projectName, q, refr
 
       {unit && (
         <Section title="One at a time" help={[
-          ["The list", "Pick one to see it play, with its gate's log and earlier runs beside it."],
+          ["The list", "Pick one to see it, with its gate's log and earlier runs beside it."],
+          ["PLAY", "Plays the clip at its speed in the game. Space does the same, except while you type."],
           ["COMPARE AND CHOOSE", "Appears when a new version waits. Shows it beside the one in the game, with what you can do about it, and a prompt to copy when it is not good enough."],
           ["ACCEPT ONLY THIS ONE", "Appears when the open one failed. Does the same as ACCEPT KNOWN ISSUES above, for this one alone."],
           ["RUN GATE ON THIS ONE", "Checks the open one again, for example after you replaced its file."],
@@ -139,7 +140,7 @@ export default function Units({ step, list, first, project, projectName, q, refr
                   ? <div className="btnrow"><button className="btn purple" title="See both side by side, and choose" onClick={() => setComparing(unit.id)}>COMPARE AND CHOOSE ...</button></div>
                   : <Actions key={unit.id} {...actions} />}>
                 {choosing
-                  ? <Versions key={unit.id + unit.version + unit.next.version} now={inGame} next={waiting} />
+                  ? <Versions key={unit.id + unit.version + unit.next.version} now={inGame} next={waiting} hold={comparing === unit.id} />
                   : (inGame || waiting) && <Player key={unit.id + unit.version + (inGame ? "" : unit.next.version)} view={(inGame || waiting).view} title={(inGame || waiting).title} src={(inGame || waiting).src} />}
                 <DoneBefore key={"did" + unit.id} step={step} unit={unit} did={now.action} q={q} />
               </Pane>

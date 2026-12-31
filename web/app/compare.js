@@ -13,7 +13,8 @@ export default function Compare({ step, unit, did, now, next, projectName, q, on
   const [job, setJob] = useState(null);     // what made the new version
   const made = did ? did.jobId : null;
 
-  useEffect(() => { box.current.showModal(); }, []);
+  // The window itself gets the focus, not its first button, or Space would press that.
+  useEffect(() => { box.current.showModal(); box.current.focus(); }, []);
   useEffect(() => {
     if (!made) return undefined;
     let gone = false;
@@ -22,7 +23,7 @@ export default function Compare({ step, unit, did, now, next, projectName, q, on
   }, [made, q]);
 
   return (
-    <dialog className="compare" ref={box} onClose={onClose} aria-labelledby="compare-title">
+    <dialog className="compare" ref={box} tabIndex={-1} onClose={onClose} aria-labelledby="compare-title">
       <header>
         <h2 id="compare-title">{unit.title || unit.id}</h2>
         <button type="button" className="btn ghost" onClick={() => box.current.close()}>CLOSE</button>

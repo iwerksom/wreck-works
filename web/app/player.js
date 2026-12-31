@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cellOf, frameAt, marksOf, sheetProblem, viewProblem } from "../lib/play";
+import { addPlayer, touchPlayer } from "../lib/space";
 
 // Loads a picture once. Without `src` it loads nothing.
 export function usePicture(src) {
@@ -39,15 +40,22 @@ export default function Player({ view: latest, title, src }) {
   return <Playback view={view} title={title} img={img} err={err} />;
 }
 
-// Which frame is on screen, and what moves it.
-export function usePlay(view, ready) {
+// Which frame is on screen, and what moves it. It starts paused, and `hold`
+// pauses it, for when something else is in front of it.
+export function usePlay(view, ready, hold = false) {
   const [at, setAt] = useState(0);
   const [playing, setPlaying] = useState(false);
   const from = useRef(0); // the frame on screen, for starting again from it
 
-  useEffect(() => {
-    if (ready) setPlaying(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  }, [ready]);
+  useEffect(() => { if (hold) setPlaying(false); }, [hold]);
+
+  // Space: see lib/space.js. The controls carry the ref, so that it knows where this player is.
+  const controls = useRef(null);
+  const isPlaying = useRef(false);
+  isPlaying.current = playing;
+  const me = useRef(null);
+  if (!me.current) me.current = { el: () => controls.current, playing: () => isPlaying.current, set: setPlaying };
+  useEffect(() => (ready ? addPlayer(me.current) : undefined), [ready]);
 
   useEffect(() => {
     if (!playing || !ready) return undefined;
@@ -68,7 +76,7 @@ export function usePlay(view, ready) {
     setAt(from.current);
   }
   const frame = ready ? Math.min(at, view.frames - 1) : 0;   // some may have been left out
-  return { frame, playing, show, toggle: () => setPlaying(p => !p) };
+  return { frame, playing, show, toggle: () => setPlaying(p => !p), controls, touched: () => touchPlayer(me.current) };
 }
 
 const marksAt = (marks, frame) => marks.filter(m => m.frame === frame).map(m => m.name);
@@ -93,14 +101,14 @@ export function Stage({ view, img, frame, title }) {
 
 // The controls. `play` is from usePlay.
 export function Transport({ view, play, ready }) {
-  const { frame, playing, show, toggle } = play;
+  const { frame, playing, show, toggle, controls, touched } = play;
   const marks = useMemo(() => marksOf(view), [view]);
   const here = marksAt(marks, frame);
   const last = view.frames - 1;
   return (
-    <div className="player">
+    <div className="player" ref={controls} onPointerDown={touched} onFocus={touched}>
       <div className="playrow">
-        <button type="button" className="btn ghost" disabled={!ready} onClick={toggle}>{playing ? "PAUSE" : "PLAY"}</button>
+        <button type="button" className="btn ghost" disabled={!ready} aria-keyshortcuts="Space" title="Space does the same" onClick={toggle}>{playing ? "PAUSE" : "PLAY"}</button>
         <button type="button" className="btn ghost" disabled={!ready} aria-label="Previous frame" onClick={() => show(frame - 1)}>‹</button>
         <button type="button" className="btn ghost" disabled={!ready} aria-label="Next frame" onClick={() => show(frame + 1)}>›</button>
         <span className="frameno">{ready ? <>frame {frame} of {last}{view.order ? ` (tile ${view.order[frame]})` : ""}{here.length ? <b> · {here.join(", ")}</b> : null}</> : "loading ..."}</span>
@@ -110,7 +118,7 @@ export function Transport({ view, play, ready }) {
         {marks.map(m => (
           <button type="button" key={m.name + m.frame} disabled={!ready} className={m.frame === frame ? "on" : ""} onClick={() => show(m.frame)}>{m.name} {m.frame}</button>
         ))}
-        <span>{+view.fps.toFixed(1)} frames a second{view.loop ? ", loops" : ""}</span>
+        <span>{+view.fps.toFixed(1)} frames a second{view.loop ? ", loops" : ""} · Space plays and pauses</span>
       </div>
     </div>
   );
@@ -118,10 +126,10 @@ export function Transport({ view, play, ready }) {
 
 // The playing itself. The view may change while it plays, as it does when you
 // pick frames. `img` is null until the picture is there.
-export function Playback({ view, title, img, err = null }) {
+export function Playback({ view, title, img, err = null, hold = false }) {
   const bad = useMemo(() => viewProblem(view) || (img && sheetProblem(view, img.naturalWidth, img.naturalHeight)), [view, img]);
   const ready = Boolean(img) && !bad;
-  const play = usePlay(view, ready);
+  const play = usePlay(view, ready, hold);
   if (bad || err) return <p className="hint">No picture: {bad || err}</p>;
   return (
     <div className="player">

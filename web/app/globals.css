@@ -285,6 +285,7 @@ ul.legend li { display: flex; align-items: center; gap: 9px; font-size: 12px; }
   background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 10px;
 }
 .compare[open] { display: flex; flex-direction: column; gap: 14px; }
+.compare:focus { outline: none; }
 .compare::backdrop { background: rgba(5, 7, 15, 0.82); }
 .compare > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .compare h2 { font-size: 18px; }
