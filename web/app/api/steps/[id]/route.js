@@ -32,14 +32,18 @@ export async function POST(req, { params }) {
   if (action === "review_pass" && brief && brief.missing) {
     return NextResponse.json({ error: `${brief.name} is missing: ${brief.missing}` }, { status: 400 });
   }
-  update(project, db => {
-    if (action === "review_pass" || action === "review_fail") {
-      signOff(db, project, step, { passed: action === "review_pass", note, briefVersion: brief && brief.version });
-    }
-    if (action === "reset") {
-      db.steps[id] = { ...db.steps[id], status: "todo", note: null };
-      resetStep(db, step);
-    }
-  });
+  try {
+    update(project, db => {
+      if (action === "review_pass" || action === "review_fail") {
+        signOff(db, project, step, { passed: action === "review_pass", note, briefVersion: brief && brief.version });
+      }
+      if (action === "reset") {
+        db.steps[id] = { ...db.steps[id], status: "todo", note: null };
+        resetStep(db, step);
+      }
+    });
+  } catch (e) {
+    return NextResponse.json({ error: e.message }, { status: 400 });
+  }
   return NextResponse.json({ ok: true });
 }

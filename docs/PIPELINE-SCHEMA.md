@@ -57,6 +57,7 @@ recipe prose inside them.
   "outputs": ["game/calibration.js"],
   "llm_recipe": "...",            // the prompt, when an LLM does this step
   "manual_recipe": "...",         // instructions, when a human does it
+  "run": { "cmd": "python tools/calibrate.py" },  // optional: the tool that makes the outputs
   "gate": {
     "kind": "automated",          // "automated" | "review"
     "cmd": "node test/calibrate.js",
@@ -84,6 +85,31 @@ recipe prose inside them.
   gated it. Encode that as a review gate, not as a TODO.
 - `inputs` entries containing `*` are listed to the LLM by name only, not read.
 - `depends_on` drives the *blocked* state; it does not stop you running a gate.
+
+### A tool to run
+
+`run.cmd` starts the tool that makes the step's work. The tool and the gate are two commands, because what makes something doesn't judge it.
+
+- RUN TOOL on the step queues it. It runs like a gate: in the project's folder, on the worker, with its own log and history.
+- **A run never marks the step as passed.** Its exit code only says whether the tool finished, by the same [exit codes](#exit-codes).
+- Starting it puts an earlier result **out of date**, also when the tool then fails, because the work may have changed. Run the gate again.
+- While it runs, the step can't be signed off as passed. A gate that is queued meanwhile waits for it.
+- In a [step with units](#a-step-with-units) it is one command for the whole step. The list is read again afterwards, and only the units
+  whose `version` changed go out of date.
+
+### When a result goes out of date
+
+A result belongs to the `inputs` it was given for. The board remembers what they looked like when the gate started, or when a person signed
+off. If one of them changes, a passed or failed step shows as **out of date** and names it, and steps that wait for it are blocked again.
+Running the gate again, or signing off again, clears it. So does putting the old file back, because the contents are compared, not the dates.
+
+- An input is a file, a name with `*` in it, or a folder. `*` stands for part of one name, and a folder means the files directly in it.
+- An input that matches no file in the game's folder, such as `"built game"`, can't be followed. It never puts the step out of date.
+- An added input counts as a change: the result was given without looking at it.
+- `outputs` are not compared.
+- In a step with units, each unit's `version` decides instead. Let it cover everything the gate's answer depends on.
+- A result from before the board remembered inputs stays as it is until the next one.
+- The panel reads the files, so it has to be on the same machine as the game.
 
 ### Exit codes
 
