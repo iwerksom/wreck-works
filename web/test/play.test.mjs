@@ -54,3 +54,12 @@ test("only a real picture inside the game's folder is read", t => {
     ["secret.png", /not a PNG/], ["gone.png", /does not exist/], [undefined, /no picture/],
   ]) assert.throws(() => readPicture(root, file), why);
 });
+
+test("an order picks frames from a larger sheet", () => {
+  const v = { kind: "sheet", file: "x.jpg", cell: [10, 20], columns: 3, frames: 2, fps: 12, loop: true, order: [1, 4] };
+  assert.equal(viewProblem(v), null);
+  assert.deepEqual([cellOf(v, 0), cellOf(v, 1)], [[10, 0], [10, 20]]);
+  assert.equal(sheetProblem(v, 30, 40), null);
+  assert.match(sheetProblem(v, 30, 20), /need/);
+  for (const order of [[1], [1, -1], "x"]) assert.match(viewProblem({ ...v, order }), /order/);
+});

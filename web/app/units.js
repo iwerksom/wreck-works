@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Actions from "./actions";
 import Accept from "./accept";
 import JobLog from "./job-log";
 import Section from "./section";
@@ -130,6 +131,17 @@ export default function Units({ step, list, first, project, q, refresh }) {
                     src={`/api/picture?${new URLSearchParams({ project, step: step.id, unit: unit.id })}`} />
                 )}
               </section>
+              {unit.next && (
+                <section aria-label="The new version">
+                  <header><h4>{unit.next.title || "A new version waits for your choice"}</h4></header>
+                  {unit.next.message && <p>{unit.next.message}</p>}
+                  {unit.next.view && (
+                    <Player key={unit.id + unit.next.version} view={unit.next.view} title={unit.next.title || "The new version"}
+                      src={`/api/picture?${new URLSearchParams({ project, step: step.id, unit: unit.id, which: "next" })}`} />
+                  )}
+                </section>
+              )}
+              <Actions key={unit.id} step={step} unit={unit} did={now.action} q={q} refresh={refresh} />
               {EXISTS(now.status) && step.gate.unit_cmd && (
                 <section aria-label="Its gate">
                   <header>

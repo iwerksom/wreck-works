@@ -1,5 +1,7 @@
 // Adding jobs to a project's queue, and what a finished job means for its step.
+import { CHOOSE, prepare } from "./actions.js";
 import { lookAtInputs } from "./inputs.js";
+import { actionTitle, isOffered } from "./offers.js";
 import { fillCommand, hasUnits, isActive, isDue, parseUnits, unitStates, verdict } from "./units.js";
 
 function push(db, project, step, job) {
@@ -22,16 +24,38 @@ export function queueStepGate(db, project, step, briefVersion = null) {
   return job;
 }
 
-// The tool that makes the step's work. It never says whether the work is good:
-// see claimJob and finishJob, which leave the step's result to its gate.
-export function queueRun(db, project, step) {
-  if (activeRun(db, step.id)) throw new Error("the tool is already queued or running; RESET drops one that a stopped worker left behind");
-  const job = push(db, project, step, { kind: "run", cmd: step.run.cmd });
+// The game does something for a step or for one unit. It never says whether the
+// work is good: see claimJob and finishJob, which leave the result to the gate.
+export function queueAction(db, project, step, { actionId, unitId = null, input }) {
+  const list = (db.units || {})[step.id];
+  const unit = unitId === null ? null : list && list.units.find(u => u.id === unitId);
+  if (unitId !== null && !unit) throw new Error(`no unit "${unitId}" in the list`);
+  const { action, cmd, input: given } = prepare(step, actionId, unit, input);
+  if (activeAction(db, step.id, unitId)) throw new Error("something is already queued or running here; RESET drops what a stopped worker left behind");
+  // The list first, so that claimJob sees whether this can still be done.
+  if (unit) queueUnitList(db, project, step);
+  const job = push(db, project, step, {
+    kind: "action", actionId, title: actionTitle(action), cmd, input: given,
+    ...(unit ? { unitId, nextSeen: unit.next ? unit.next.version : null } : {}),
+  });
   if (hasUnits(step)) queueUnitList(db, project, step);    // what it made, and in which version
   return job;
 }
 
-export const activeRun = (db, stepId) => db.jobs.find(j => j.stepId === stepId && j.kind === "run" && isActive(j)) || null;
+// Without a unit: any action of the step. With null: only one for the whole step.
+export const activeAction = (db, stepId, unitId) =>
+  db.jobs.find(j => j.stepId === stepId && j.kind === "action" && isActive(j) && (unitId === undefined || (j.unitId || null) === unitId)) || null;
+
+// Why a queued action may not start any more, or null.
+function actionProblem(db, job) {
+  const list = (db.units || {})[job.stepId];
+  if (!list || list.error) return "The list of units could not be read, so nothing was done.";
+  const unit = list.units.find(u => u.id === job.unitId);
+  if (!unit || !isOffered(unit, job.actionId)) return "This can't be done any more, so nothing was done.";
+  // Someone looked at one version, so the choice may not land on another.
+  if ((unit.next ? unit.next.version : null) !== job.nextSeen) return "The new version was replaced after you chose. Look at it again.";
+  return null;
+}
 
 // Read the list again. One that is still waiting its turn will do.
 export function queueUnitList(db, project, step) {
@@ -101,21 +125,21 @@ export function queueAccept(db, project, step, { unitIds, by, why }) {
 
 // A person's verdict on a step, kept with the runs so the history has it.
 export function signOff(db, project, step, { passed, note, briefVersion = null }) {
-  if (passed && activeRun(db, step.id)) throw new Error("the tool is still at work on this step; wait for it, then look again");
+  if (passed && activeAction(db, step.id)) throw new Error("the game is still at work on this step; wait for it, then look again");
   const now = Date.now();
   const job = push(db, project, step, {
     kind: "review", cmd: null, status: passed ? "done" : "failed", log: note, claimed: now, finished: now,
   });
   db.steps[step.id] = { ...db.steps[step.id], status: passed ? "passed" : "failed", note, briefVersion, lastJobId: job.id,
-    inputs: lookAtInputs(project.root, step.inputs), remade: Boolean(activeRun(db, step.id)) };
+    inputs: lookAtInputs(project.root, step.inputs), remade: Boolean(activeAction(db, step.id)) };
   return job;
 }
 
 // A step's gate runs and sign-offs, or one unit's, newest first and without
-// their logs. With kind "run", the runs of the step's tool instead.
+// their logs. With kind "action", what the game was asked to do instead.
 export function runsOf(db, stepId, unitId = null, kind = null) {
   return db.jobs
-    .filter(j => j.stepId === stepId && (kind === "run" ? j.kind === "run" : !["units", "run"].includes(j.kind)) && (j.unitId || null) === unitId)
+    .filter(j => j.stepId === stepId && (kind === "action" ? j.kind === "action" : !["units", "action"].includes(j.kind)) && (j.unitId || null) === unitId)
     .map(({ log, cwd, cmd, inputs, seen, ...run }) => run)
     .reverse();
 }
@@ -126,7 +150,15 @@ export function runsOf(db, stepId, unitId = null, kind = null) {
 export function claimJob(db, project) {
   for (const job of db.jobs) {
     if (job.status !== "queued") continue;
-    if (job.unitId) {
+    if (job.kind === "action") {
+      const problem = job.unitId ? actionProblem(db, job) : null;
+      if (problem) {
+        Object.assign(job, { status: "cancelled", finished: Date.now(), log: problem + "\n" });
+        continue;
+      }
+      // From here on the work may differ from what the gate judged. A unit's version shows that by itself.
+      if (!job.unitId) db.steps[job.stepId] = { ...db.steps[job.stepId], remade: true };
+    } else if (job.unitId) {
       const list = (db.units || {})[job.stepId];
       const unit = list && list.units.find(u => u.id === job.unitId);
       if (!unit || unit.status !== "made") {
@@ -139,9 +171,6 @@ export function claimJob(db, project) {
         continue;
       }
       job.version = unit.version;
-    } else if (job.kind === "run") {
-      // From here on the work may differ from what the gate judged.
-      db.steps[job.stepId] = { ...db.steps[job.stepId], remade: true };
     } else if (job.kind !== "units") {
       job.seen = lookAtInputs(project.root, job.inputs);
       db.steps[job.stepId] = { ...db.steps[job.stepId], status: "running", remade: false };
@@ -177,8 +206,11 @@ export function finishJob(db, job, { status, exitCode = null, output = "" }) {
   }
   // A job that never got an exit code was not stopped by its gate.
   const result = passed ? "passed" : exitCode === 0 ? "failed" : verdict(exitCode, job.cmd);
-  if (["gate", "run"].includes(job.kind) && result === "norun") job.status = "norun";
-  if (job.kind === "run") return;    // making something is not judging it
+  if (["gate", "action"].includes(job.kind) && result === "norun") job.status = "norun";
+  if (job.kind === "action") {       // doing something is not judging it
+    if (exitCode === CHOOSE) job.status = "choose";
+    return;
+  }
   if (job.unitId) {
     db.unitResults = db.unitResults || {};
     const results = (db.unitResults[job.stepId] = db.unitResults[job.stepId] || {});

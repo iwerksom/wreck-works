@@ -3,14 +3,14 @@ import { useEffect, useState } from "react";
 import { statusWord } from "../lib/units";
 
 const when = t => new Date(t).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
-const word = run => (run.status === "done" ? (run.kind === "llm" ? "proposal saved" : run.kind === "run" ? "finished" : "passed") : statusWord(run.status));
-const dot = run => (run.status === "done" ? (run.kind === "run" ? "done" : "passed") : run.status === "cancelled" ? "todo" : run.status);
-const KINDS = { review: "Sign-off", llm: "LLM step", run: "Tool" };
-const nameOf = run => (run.accepted ? "Accepted, then gate" : KINDS[run.kind] || "Gate");
+const word = run => (run.status === "done" ? (run.kind === "llm" ? "proposal saved" : run.kind === "action" ? "finished" : "passed") : statusWord(run.status));
+const dot = run => (run.status === "done" ? (run.kind === "action" ? "done" : "passed") : run.status === "cancelled" ? "todo" : run.status);
+const KINDS = { review: "Sign-off", llm: "LLM step" };
+const nameOf = run => (run.accepted ? "Accepted, then gate" : run.title || KINDS[run.kind] || "Gate");
 
 // The runs of one step or one unit: the log of the one you picked, or else the
 // last, and a list of them all. `current` is the unit's version now. With kind
-// "run" it shows the step's tool instead of its gate.
+// "action" it shows what the game was asked to do instead of the gate.
 export default function JobLog({ id, status, step, unit = null, current = null, kind = null, q, none = "Not run yet." }) {
   const [runs, setRuns] = useState([]);
   const [pick, setPick] = useState(null);     // an earlier run, or null for the last one

@@ -12,14 +12,18 @@ export function viewProblem(view) {
   if (typeof view.file !== "string" || !view.file) return "the view names no file";
   if (!Array.isArray(view.cell) || view.cell.length !== 2 || !view.cell.every(count)) return "the view has no cell size";
   if (!count(view.columns) || !count(view.frames)) return "the view has no columns or frames";
+  if (view.order !== undefined && !(Array.isArray(view.order) && view.order.length === view.frames && view.order.every(f => Number.isInteger(f) && f >= 0))) {
+    return "the view's order doesn't name a cell for each frame";
+  }
   if (!(Number.isFinite(view.fps) && view.fps > 0)) return "the view has no speed";
   return null;
 }
 
 // Does the picture hold all the frames the view speaks of?
 export function sheetProblem(view, width, height) {
-  const w = view.cell[0] * Math.min(view.columns, view.frames);
-  const h = view.cell[1] * Math.ceil(view.frames / view.columns);
+  const cells = view.order ? Math.max(...view.order) + 1 : view.frames;
+  const w = view.cell[0] * Math.min(view.columns, cells);
+  const h = view.cell[1] * Math.ceil(cells / view.columns);
   return width < w || height < h ? `the sheet is ${width} × ${height}, but its frames need ${w} × ${h}` : null;
 }
 
@@ -30,8 +34,10 @@ export function frameAt(view, ms) {
   return Math.min(view.frames - 1, Math.floor((t * view.fps) / 1000));
 }
 
-// Where a frame is on the sheet: left to right, then down.
-export function cellOf(view, frame) {
+// Where a frame is on the sheet: left to right, then down. With an `order` the
+// frames are picked from a larger sheet, such as every frame of a clip.
+export function cellOf(view, played) {
+  const frame = view.order ? view.order[played] : played;
   return [(frame % view.columns) * view.cell[0], Math.floor(frame / view.columns) * view.cell[1]];
 }
 

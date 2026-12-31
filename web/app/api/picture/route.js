@@ -5,7 +5,8 @@ import { readPicture } from "../../../lib/picture";
 
 export const dynamic = "force-dynamic";
 
-// GET ?project=&step=&unit= : the picture of one unit, as the game listed it.
+// GET ?project=&step=&unit=             the picture of one unit, as the game listed it
+// GET ?project=&step=&unit=&which=next  the one of the version that waits for a choice
 export async function GET(req) {
   const ask = new URL(req.url).searchParams;
   try {
@@ -15,7 +16,8 @@ export async function GET(req) {
     const list = Object.hasOwn(lists, step) ? lists[step] : null;
     const unit = list && list.units.find(u => u.id === ask.get("unit"));
     if (!unit) throw new Error("no such unit");
-    const { body, type } = readPicture(project.root, unit.view && unit.view.file);
+    const view = ask.get("which") === "next" ? unit.next && unit.next.view : unit.view;
+    const { body, type } = readPicture(project.root, view && view.file);
     return new Response(body, {
       headers: { "content-type": type, "x-content-type-options": "nosniff", "cache-control": "no-store" },
     });

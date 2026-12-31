@@ -1,0 +1,56 @@
+"use client";
+import dynamic from "next/dynamic";
+import { useState } from "react";
+import JobLog from "./job-log";
+import Section from "./section";
+import { actionTitle, isForUnit, isOffered, actionsOf } from "../lib/offers";
+
+// Only an action that asks something needs the form, and it is large.
+const ActionForm = dynamic(() => import("./action-form"), { ssr: false, loading: () => <p className="hint">Opening the form ...</p> });
+
+export const busy = did => Boolean(did) && (did.status === "queued" || did.status === "running");
+
+// What the game can do for a step, or for one unit: a button per action, the
+// form of the one you opened, and what was done before.
+export default function Actions({ step, unit = null, did, q, refresh }) {
+  const [open, setOpen] = useState(null);    // the action whose form is open
+  const [err, setErr] = useState(null);
+  const mine = actionsOf(step).filter(a => isForUnit(step, a) === Boolean(unit));
+  const now = unit ? mine.filter(a => isOffered(unit, a.id)) : mine;
+  if (!mine.length || (unit && !now.length && !did)) return null;
+
+  async function send(action, input) {
+    setErr(null);
+    try {
+      const r = await fetch("/api/jobs" + q, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ stepId: step.id, kind: "action", actionId: action.id, ...(unit ? { unitId: unit.id } : {}), ...(input ? { input } : {}) }),
+      });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+      setOpen(null);
+    } catch (e) {
+      setErr(e.message);
+    }
+    refresh();
+  }
+
+  const asking = now.find(a => a.id === open);
+  const body = (
+    <>
+      <div className="btnrow">
+        {now.map(a => (
+          <button key={a.id} className="btn purple action" title={a.help} disabled={busy(did)} aria-expanded={a.input ? open === a.id : undefined}
+            onClick={() => (a.input ? setOpen(open === a.id ? null : a.id) : send(a))}>{actionTitle(a)}{a.input ? " ..." : ""}</button>
+        ))}
+        {!now.length && <p>Nothing to do now.</p>}
+      </div>
+      {err && <div className="uniterr" role="alert">{err}</div>}
+      {asking && <ActionForm key={asking.id} action={asking} values={unit && unit.values ? unit.values[asking.id] : undefined} disabled={busy(did)} onSend={input => send(asking, input)} onClose={() => setOpen(null)} />}
+      {did && <JobLog id={did.jobId} status={did.status} step={step.id} unit={unit ? unit.id : null} kind="action" q={q} />}
+    </>
+  );
+  const help = now.filter(a => a.help).map(a => [actionTitle(a), a.help]);
+  return unit
+    ? <section aria-label="Actions"><header><h4>Actions</h4></header>{body}</section>
+    : <Section title="Actions" note="They never mark the step as passed: only the gate does" help={help}>{body}</Section>;
+}

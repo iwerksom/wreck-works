@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { loadPipeline } from "../../../lib/pipeline";
 import { update, readDb } from "../../../lib/store";
 import { projectFrom } from "../../../lib/projects";
+import { readJson } from "../../../lib/http";
 import { readBrief } from "../../../lib/brief";
 import { hasUnits } from "../../../lib/units";
-import { queueAccept, queueRun, queueStepGate, queueUnitGates, queueUnitList, runsOf } from "../../../lib/jobs";
+import { queueAccept, queueAction, queueStepGate, queueUnitGates, queueUnitList, runsOf } from "../../../lib/jobs";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +13,7 @@ const refuse = error => NextResponse.json({ error }, { status: 400 });
 
 // GET                  the most recent jobs, with their logs
 // GET ?step=&unit=     every gate run of one step or one unit, without logs
-// GET ?step=&kind=run  every run of the step's tool
+// GET ?step=&unit=&kind=action   everything the game was asked to do for them
 export async function GET(req) {
   const project = projectFrom(req);
   const db = readDb(project);
@@ -23,23 +24,28 @@ export async function GET(req) {
 
 // enqueue work:
 //   {stepId, kind: "gate"}                         a step's gate
-//   {stepId, kind: "run"}                          the step's tool, which makes and doesn't judge
+//   {stepId, kind: "action", actionId, unitId, input}   the game does something, and judges nothing
 //   {stepId, kind: "units"}                        read a step's units again
 //   {stepId, kind: "gate", unitId}                 the gate for one unit
 //   {stepId, kind: "gate", units: "due" | "all"}   the gate for many units
 //   {stepId, kind: "accept", unitIds, by, why}     a person accepts the faults found
 export async function POST(req) {
   const project = projectFrom(req);
-  const { stepId, kind = "gate", unitId, units, unitIds, by, why } = await req.json();
+  let body;
+  try {
+    body = await readJson(req);
+  } catch (e) {
+    return NextResponse.json({ error: e.message }, { status: e.status || 400 });
+  }
+  const { stepId, kind = "gate", unitId, units, unitIds, by, why, actionId, input } = body;
   const step = loadPipeline(project).steps.find(s => s.id === stepId);
   if (!step) return refuse("unknown step");
-  if (!["gate", "run", "units", "accept"].includes(kind)) return refuse(`unknown kind "${kind}"`);
+  if (!["gate", "action", "units", "accept"].includes(kind)) return refuse(`unknown kind "${kind}"`);
 
-  if (kind === "run") {
-    if (!step.run || typeof step.run.cmd !== "string" || !step.run.cmd.trim()) return refuse("this step has no run.cmd");
+  if (kind === "action") {
     let job;
     try {
-      update(project, db => { job = queueRun(db, project, step); });
+      update(project, db => { job = queueAction(db, project, step, { actionId, unitId, input }); });
     } catch (e) {
       return refuse(e.message);
     }
