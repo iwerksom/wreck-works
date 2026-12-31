@@ -56,6 +56,7 @@ Add to this list. Don't change earlier entries.
 | 2026-12-27 | Every step has the same order: what it is and its gate on top, then the work, then the runs | Jonas found it confusing that the gate's information moved around |
 | 2026-12-27 | A known fault is accepted on the board, but the game's own gate records it and judges again | The board and a terminal must give the same answer, and the record belongs in the game's repo |
 | 2026-12-27 | A playtest is blocked until the game has written what it is about and what to test | Nobody can test without knowing what to look for |
+| 2026-12-31 | In a step with units, a changed step input doesn't put the units out of date. Each unit goes only by its own `version` | One edit to a shared file, such as Endbringers' `characters.json`, would otherwise put every made move out of date |
 
 ## 5. The `state` format
 
