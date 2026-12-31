@@ -8,7 +8,7 @@
 // Where things are kept in a project's db:
 //   db.units[stepId]       { units, unmatched, readAt, error }  the last list read
 //   db.unitResults[stepId] { [unitId]: { status, version, jobId, at } }
-//   db.jobs                a job with a unitId is that unit's gate
+//   db.jobs                a job with a unitId is that unit's gate, or an action on it
 
 export const UNIT_STATUSES = ["missing", "waiting", "made"];
 const ACTIVE = new Set(["queued", "running"]);
@@ -26,7 +26,7 @@ export function verdict(exitCode, cmd = "") {
   return NOT_RUN.has(exitCode) ? "norun" : "failed";
 }
 
-const WORDS = { todo: "not judged", outdated: "out of date", norun: "could not run", missing: "not made" };
+const WORDS = { todo: "not judged", outdated: "out of date", norun: "could not run", choose: "needs your choice", missing: "not made" };
 export const statusWord = status => WORDS[status] || status;
 
 // Made units that need their gate run: never judged, changed since, or not judged for lack of something.
@@ -55,6 +55,8 @@ export function parseUnits(text) {
     if (u.status === "made" && (typeof u.version !== "string" || !u.version)) {
       throw new Error(`unit ${u.id} is made but has no version`);
     }
+    if (u.actions !== undefined && !Array.isArray(u.actions)) throw new Error(`the actions of unit ${u.id} are not a list`);
+    if (u.next && (typeof u.next.version !== "string" || !u.next.version)) throw new Error(`the next version of unit ${u.id} has no version`);
   }
   return { units: raw.units, unmatched: Array.isArray(raw.unmatched) ? raw.unmatched : [] };
 }
@@ -86,13 +88,18 @@ export function faultsIn(log, rules = []) {
   return found;
 }
 
-// { [unitId]: { status, jobId } }. The tool says what exists; for a made unit
+// { [unitId]: { status, jobId, action } }. The tool says what exists; for a made unit
 // the gate's result counts, but only for the version it was given.
 export function unitStates(step, db) {
   const list = (db.units || {})[step.id];
   const results = (db.unitResults || {})[step.id] || {};
   const active = {};
-  for (const j of db.jobs) if (j.stepId === step.id && j.unitId && isActive(j)) active[j.unitId] = j;
+  const did = {};    // the last action per unit; it says nothing about the unit's status
+  for (const j of db.jobs) {
+    if (j.stepId !== step.id || !j.unitId) continue;
+    if (j.kind === "action") did[j.unitId] = { status: j.status, jobId: j.id };
+    else if (isActive(j)) active[j.unitId] = j;
+  }
   const out = {};
   for (const u of list ? list.units : []) {
     const r = Object.hasOwn(results, u.id) ? results[u.id] : null;
@@ -100,7 +107,7 @@ export function unitStates(step, db) {
     let status = u.status;
     if (job) status = job.status;
     else if (u.status === "made") status = !r ? "todo" : r.version !== u.version ? "outdated" : r.status;
-    out[u.id] = { status, jobId: job ? job.id : r ? r.jobId : null };
+    out[u.id] = { status, jobId: job ? job.id : r ? r.jobId : null, action: Object.hasOwn(did, u.id) ? did[u.id] : null };
     if (status === "failed" && step.gate && step.gate.accept) {
       const judged = db.jobs.find(j => j.id === r.jobId);
       out[u.id].faults = judged ? faultsIn(judged.log, step.gate.accept.rules) : [];

@@ -69,8 +69,10 @@ Then pick a step and:
 
 - **RUN GATE** — enqueues the step's gate; the worker runs it in the *project*
   directory and streams the log back. Green dot = gate passed, blue square = the gate could not run.
-- **RUN TOOL** — for a step with a `run` command: starts the tool that makes the work. Only the gate can mark the step as passed.
-- A step goes **out of date** when an input changed, or its tool ran, after the last result: see
+- **Actions** — what the game itself can do for a step or a unit, such as importing a clip. The game describes them with a command and a
+  JSON Schema, and the board draws the buttons and forms: see [`docs/PIPELINE-SCHEMA.md`](docs/PIPELINE-SCHEMA.md#actions). Only the gate
+  can mark anything as passed.
+- A step goes **out of date** when an input changed, or an action ran, after the last result: see
   [`docs/PIPELINE-SCHEMA.md`](docs/PIPELINE-SCHEMA.md#when-a-result-goes-out-of-date).
 - A step can have **many units**, such as one per clip or level, each with its own gate
   result: see [`docs/PIPELINE-SCHEMA.md`](docs/PIPELINE-SCHEMA.md#a-step-with-units).

@@ -57,7 +57,7 @@ recipe prose inside them.
   "outputs": ["game/calibration.js"],
   "llm_recipe": "...",            // the prompt, when an LLM does this step
   "manual_recipe": "...",         // instructions, when a human does it
-  "run": { "cmd": "python tools/calibrate.py" },  // optional: the tool that makes the outputs
+  "actions": [ /* optional: what the game can do here, see below */ ],
   "gate": {
     "kind": "automated",          // "automated" | "review"
     "cmd": "node test/calibrate.js",
@@ -86,16 +86,45 @@ recipe prose inside them.
 - `inputs` entries containing `*` are listed to the LLM by name only, not read.
 - `depends_on` drives the *blocked* state; it does not stop you running a gate.
 
-### A tool to run
+### Actions
 
-`run.cmd` starts the tool that makes the step's work. The tool and the gate are two commands, because what makes something doesn't judge it.
+An action is something the game can do when a person asks: make a sheet, import a clip, put an earlier version back. The game gives the
+command, and the board draws the button, the form and the log. So a game's tool needs no page of its own.
 
-- RUN TOOL on the step queues it. It runs like a gate: in the project's folder, on the worker, with its own log and history.
-- **A run never marks the step as passed.** Its exit code only says whether the tool finished, by the same [exit codes](#exit-codes).
-- Starting it puts an earlier result **out of date**, also when the tool then fails, because the work may have changed. Run the gate again.
-- While it runs, the step can't be signed off as passed. A gate that is queued meanwhile waits for it.
-- In a [step with units](#a-step-with-units) it is one command for the whole step. The list is read again afterwards, and only the units
-  whose `version` changed go out of date.
+```jsonc
+"actions": [
+  {
+    "id": "import",
+    "title": "Bring in the clip",                          // the button
+    "help": "Cuts it out and puts it in the game.",        // optional: shown with the button
+    "cmd": "python tools/import.py {character} {move}"     // labels are filled in, as in unit_cmd
+  },
+  {
+    "id": "speed",
+    "title": "Change the speed",
+    "cmd": "python tools/speed.py {character} {move}",
+    "input": {                                             // optional: a JSON Schema (draft 7) for what it needs to know
+      "type": "object",
+      "required": ["fps"],
+      "properties": { "fps": { "title": "Frames a second", "enum": [12, 24] } }
+    },
+    "ui": { "fps": { "ui:widget": "radio" } }              // optional: how to draw it
+  }
+]
+```
+
+- **An action never marks anything as passed.** Only the gate does. On a step without units, starting one puts an earlier result **out of
+  date**, also when it then fails, because the work may have changed. A unit goes out of date by its `version`.
+- **`input` becomes a form.** The board checks what was filled in against the schema, and gives it to the command as JSON on stdin. It never
+  gets into the shell command. An action without `input` starts at once and gets `{}`.
+- **`ui`** is a [`uiSchema`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/uiSchema) of react-jsonschema-form. JSON
+  Schema describes data; `ui` names the widget for what a plain field can't do. A widget is part of the board, and is named after what it
+  does, never after a game.
+- It runs like a gate: in the project's folder, on the worker, with its own log and history. The [exit codes](#exit-codes) mean the same, and
+  **3 means that a person has to choose first**. Then offer the choices as actions.
+- While one is queued or running, the step can't be signed off as passed. A gate that is queued meanwhile waits for it.
+- In a [step with units](#a-step-with-units) an action is for one unit, and is there only when the list
+  [offers it](#what-can-be-done-with-a-unit). With `"for": "step"` it is one command for the whole step.
 
 ### When a result goes out of date
 
@@ -204,7 +233,7 @@ The command prints this, in UTF-8, on stdout. Warnings belong on stderr.
   (the gate can run). A newer source file for a made unit is mentioned in `message`.
 - **`version`** is needed when the unit is `made`: a hash of what the gate judges. It covers nothing else, so after a change to the gate
   or its settings, press RUN GATE at the top of the step.
-- **`view`** says how to show a made unit. The board knows one `kind`, `sheet`: a PNG or WebP of equal cells, read left to right and then
+- **`view`** says how to show a made unit. The board knows one `kind`, `sheet`: a PNG, WebP or JPEG of equal cells, read left to right and then
   down. `cell` is the width and height of one, `fps` is the speed in the game, `marks` are named lists of frames counted from 0, and
   `file` is relative to the game's folder, with forward slashes. The board shows no file from outside that folder.
 - **`labels`** group the units and fill in `unit_cmd`. A value that is filled in may hold only letters, digits, `_` and `-`, and may not
@@ -222,6 +251,31 @@ What the board makes of it:
 - The step passes when every made unit has passed. Missing and waiting units are counted, but hold nothing up.
 - A unit whose gate could not run is due again, and RUN GATE ON NEW OR CHANGED includes it.
 - If the list can't be read, the step fails and says why.
+
+### What can be done with a unit
+
+The list says for each unit which of the step's [actions](#actions) make sense now. A unit without `actions` offers none.
+
+```json
+{
+  "id": "lee/walk", "status": "made", "version": "45bb0d01115426f0",
+  "actions": ["use", "keep_old", "speed"],
+  "values": { "speed": { "fps": 12 } },
+  "next": {
+    "version": "9f2c11d07a3e",
+    "title": "lee_walk_v3.mp4",
+    "message": "Not in the game yet",
+    "view": { "kind": "sheet", "file": "work/tiles.jpg", "cell": [240, 134], "columns": 10, "frames": 3, "order": [12, 14, 16], "fps": 12, "loop": true }
+  }
+}
+```
+
+- **`values`** fills in an action's form with how things are now, by the action's id. Without it, the schema's defaults count.
+- **`next`** is a version that waits for a person's choice. The board plays it beside the one in the game. It needs a `version` of its own.
+- The list is read again before an action starts. If the unit no longer offers it, or `next` has another version than the one on screen,
+  nothing is done.
+- **`order`** in a `view` names the cells to play, counted from 0, when the sheet holds more than the move, such as every frame of a clip.
+  `frames` is then the length of `order`.
 
 ### Accepting a known fault
 

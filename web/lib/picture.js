@@ -10,6 +10,7 @@ const starts = (buf, at, text) => buf.toString("latin1", at, at + text.length) =
 function typeOf(buf) {
   if (starts(buf, 0, "\x89PNG\r\n\x1a\n")) return "image/png";
   if (starts(buf, 0, "RIFF") && starts(buf, 8, "WEBP")) return "image/webp";
+  if (starts(buf, 0, "\xff\xd8\xff")) return "image/jpeg";
   return null;
 }
 
@@ -34,6 +35,6 @@ export function readPicture(root, file) {
   const real = fileInside(root, file);
   const body = fs.readFileSync(real);
   const type = typeOf(body);
-  if (!type) throw new Error(`${file} is not a PNG or WebP picture`);
+  if (!type) throw new Error(`${file} is not a PNG, WebP or JPEG picture`);
   return { body, type };
 }

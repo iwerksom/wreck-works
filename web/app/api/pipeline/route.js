@@ -40,14 +40,14 @@ export async function GET(req) {
   const units = {};
   for (const s of pipeline.steps) {
     const st = db.steps[s.id] || {};
-    const run = s.run ? db.jobs.findLast(j => j.stepId === s.id && j.kind === "run") : null;
+    const did = db.jobs.findLast(j => j.stepId === s.id && j.kind === "action" && !j.unitId);
     status[s.id] = {
       worker: st.worker || (s.automated ? "auto" : "llm"),
       status: own[s.id],
       note: st.note || null,
       lastJobId: hasUnits(s) ? null : st.lastJobId || null,
       changed: own[s.id] === "outdated" ? stale[s.id] : null,
-      run: run ? { status: run.status, jobId: run.id } : null,
+      action: did ? { status: did.status, jobId: did.id } : null,
       ready: s.depends_on.every(d => own[d] === "passed") && !(briefs[s.id] && briefs[s.id].missing),
       brief: briefs[s.id] || null,
     };

@@ -14,7 +14,11 @@
   "license": "MIT",
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.45",
+    "@rjsf/core": "^6.11.1",
+    "@rjsf/utils": "^6.11.1",
+    "@rjsf/validator-ajv8": "^6.11.1",
     "ai": "^7.0.84",
+    "ajv": "^8.21.0",
     "next": "^16.3.4",
     "react": "^19.3.0",
     "react-dom": "^19.3.0"

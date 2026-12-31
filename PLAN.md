@@ -16,11 +16,14 @@ Wreck Works gets a feature when one of those games needs it, and a feature is fi
 
 ## 2. What Wreck Works does, and what it leaves alone
 
-- **It runs, tests and reports. It never fixes game content.** Art, clips and scenes are changed in the game's own repo, with the
-  game's own tools.
+- **It is the UI for each game's tools.** No game has a page of its own for its pipeline. A function that only one game uses is on the board
+  too.
+- **It changes game content only by running the game's own commands**, when a person asks or has set up a watch, and a separate gate judges
+  the result.
 - **It knows nothing about any particular game.** Everything about a game is in that game's `pipeline.json`.
 - **It shows one game at a time.** An overview across games can wait until several people or games need it.
-- **Each game owns its gates, samples and history.** Tools move here only when a second game needs them.
+- **Each game owns its commands, gates, samples and history.** Their code moves here only when a second game needs it. Their UI is always
+  here, drawn from a standard: [JSON Schema](docs/PIPELINE-SCHEMA.md#actions) and a set of widgets that know no game.
 
 ## 3. Standing rules
 
@@ -57,6 +60,9 @@ Add to this list. Don't change earlier entries.
 | 2026-12-27 | A known fault is accepted on the board, but the game's own gate records it and judges again | The board and a terminal must give the same answer, and the record belongs in the game's repo |
 | 2026-12-27 | A playtest is blocked until the game has written what it is about and what to test | Nobody can test without knowing what to look for |
 | 2026-12-31 | In a step with units, a changed step input doesn't put the units out of date. Each unit goes only by its own `version` | One edit to a shared file, such as Endbringers' `characters.json`, would otherwise put every made move out of date |
+| 2026-12-31 | Endbringers' Pipeline Studio is retired. Everything it does gets its UI here, also picking frames by hand and what only one game uses. This replaces the two entries of 2026-12-26 that kept the frame page in Endbringers and that ruled out changing game content | One place to work, instead of a second UI in each game |
+| 2026-12-31 | A game describes what it can do as `actions`: a command, and a JSON Schema for its input. The board draws the form with react-jsonschema-form, and has widgets for what a form can't do | A game-only function then needs no code here, unless it needs a new kind of widget |
+| 2026-12-31 | `actions` replaces the `run` command that was merged the same day | An import works on one move at a time and sometimes needs a choice. No game used `run` yet |
 
 ## 5. The `state` format
 

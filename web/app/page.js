@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, useCallback } from "react";
 import NewProject from "./new-project";
+import Actions, { busy } from "./actions";
 import Units, { countUnits } from "./units";
 import JobLog from "./job-log";
 import Brief, { Past } from "./brief";
@@ -9,11 +10,10 @@ import { statusWord } from "../lib/units";
 
 // A step is a whole piece of work; "not judged" is a word for one unit.
 const stepWord = s => (s === "todo" ? "not started" : statusWord(s));
-const busy = run => Boolean(run) && (run.status === "queued" || run.status === "running");
 // Why a result no longer counts, in the words of the operator.
 const whyOld = ({ inputs, remade }) => [
   inputs.length > 0 && `${inputs.join(", ")} changed since the last result`,
-  remade && "the tool ran after the last result",
+  remade && "the game worked on it after the last result",
 ].filter(Boolean).join(", and ");
 
 export default function Factory() {
@@ -95,7 +95,6 @@ export default function Factory() {
   const many = Boolean(helpStep && helpStep.units);
   const [helpButton, helpText] = useHelp("this step", helpStep ? [
     ["Done by", "Who does the work on this step. It decides which recipe is shown, and starts nothing."],
-    helpStep.run && ["RUN TOOL", "Starts the game's own tool for this step, which makes or changes files in the game. It never marks the step as passed: only the gate does."],
     helpStep.gate.kind !== "review" && ["RUN GATE", many ? "Checks everything that is made, one after the other. It changes nothing in the game." : "Checks the work with the command under Gate. It changes nothing in the game."],
     helpStep.llm_recipe && ["RUN LLM STEP", "Lets Claude write a proposal from the recipe. It is saved for you to read, and not put in the game. Shown when the step is done by LLM."],
     helpStep.gate.kind === "review" && ["SIGN OFF: PASS", "You looked at it and it is good. The board asks for a note, and steps that wait for this one can go on."],
@@ -131,11 +130,6 @@ export default function Factory() {
   }
   async function runGate(id) {
     const r = await fetch("/api/jobs" + q, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ stepId: id, kind: "gate", ...(units[id] ? { units: "all" } : {}) }) });
-    if (!r.ok) alert((await r.json().catch(() => ({}))).error || r.statusText);
-    refresh();
-  }
-  async function runTool(id) {
-    const r = await fetch("/api/jobs" + q, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ stepId: id, kind: "run" }) });
     if (!r.ok) alert((await r.json().catch(() => ({}))).error || r.statusText);
     refresh();
   }
@@ -204,7 +198,6 @@ export default function Factory() {
         <p>{step.gate.criteria}</p>
         {(step.gate.unit_cmd || step.gate.cmd) && <p><code>{step.gate.unit_cmd || step.gate.cmd}</code></p>}
       </div>
-      {step.run && <div className="sect"><h3>Tool</h3><p>Makes the work. It doesn&apos;t judge it.</p><p><code>{step.run.cmd}</code></p></div>}
       {step.why && <div className="sect why"><h3>Why this step exists</h3><p>{step.why}</p></div>}
       <div className="sect">
         <h3>{manual ? "Manual recipe" : "LLM recipe"}</h3>
@@ -253,7 +246,7 @@ export default function Factory() {
                     <span className="name">{s.name}</span>
                     <span className="word">{stepWord(es)}</span>
                     {n && <span className="count">{n.passed} of {n.made} passed{n.failed ? ` · ${n.failed} failed` : ""} · {n.all - n.made} not made</span>}
-                    {busy(status[s.id].run) && <span className="count">tool {status[s.id].run.status}</span>}
+                    {busy(status[s.id].action) && <span className="count">action {status[s.id].action.status}</span>}
                     {status[s.id].brief && status[s.id].brief.missing && es !== "passed" && <span className="count">{status[s.id].brief.name} is missing</span>}
                   </button>
                 );
@@ -287,10 +280,9 @@ export default function Factory() {
                   </select>
                 </label>
                 <div className="btnrow">
-                  {step.run && <button className="btn purple" title="Start the tool that makes this. It judges nothing" onClick={() => runTool(step.id)} disabled={busy(st.run)}>{busy(st.run) ? `TOOL ${st.run.status.toUpperCase()}` : "RUN TOOL"}</button>}
                   {(units[step.id] ? step.gate.unit_cmd : step.gate.cmd) && step.gate.kind !== "review" && <button className="btn" title={units[step.id] ? "Check everything that is made" : "Check the work"} onClick={() => runGate(step.id)} disabled={(units[step.id] && !countUnits(units[step.id]).made) || st.status === "running" || st.status === "queued" || Boolean(st.brief && st.brief.missing)}>RUN GATE</button>}
                   {st.worker === "llm" && step.llm_recipe && <button className="btn purple" onClick={() => runLLM(step.id)}>RUN LLM STEP</button>}
-                  {step.gate.kind === "review" && <button className="btn" disabled={Boolean(st.brief && st.brief.missing) || busy(st.run)} onClick={() => review(step.id, "review_pass")}>SIGN OFF: PASS</button>}
+                  {step.gate.kind === "review" && <button className="btn" disabled={Boolean(st.brief && st.brief.missing) || busy(st.action)} onClick={() => review(step.id, "review_pass")}>SIGN OFF: PASS</button>}
                   {step.gate.kind === "review" && <button className="btn red" onClick={() => review(step.id, "review_fail")}>SIGN OFF: FAIL</button>}
                   <button className="btn ghost" title="Forget the result. Deletes no files" onClick={() => resetStep(step.id)}>RESET</button>
                 </div>
@@ -308,16 +300,12 @@ export default function Factory() {
                 </div>
               )}
 
-              {step.run && (
-                <Section title="Tool runs" note="They say whether the tool finished, not whether the work is good">
-                  <JobLog id={st.run && st.run.jobId} status={st.run && st.run.status} step={step.id} kind="run" q={q} />
-                </Section>
-              )}
+              <Actions step={step} did={st.action} q={q} refresh={refresh} />
 
               {units[step.id] ? (
                 <Units step={step} list={units[step.id]} first={first} project={data.project.id} q={q} refresh={refresh} />
               ) : (
-                <Section title={step.gate.kind === "review" ? "Sign-offs" : step.run ? "Gate runs" : "Runs"}>
+                <Section title={step.gate.kind === "review" ? "Sign-offs" : step.actions ? "Gate runs" : "Runs"}>
                   <JobLog id={st.lastJobId} status={st.status} step={step.id} q={q} none={step.gate.kind === "review" ? "Not signed off on this board yet." : undefined} />
                 </Section>
               )}

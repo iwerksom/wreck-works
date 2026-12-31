@@ -20,9 +20,12 @@ async function api(p, opts) {
   return res.json();
 }
 
-function runCmd(cmd, cwd, onLog, { stdoutToLog = true } = {}) {
+function runCmd(cmd, cwd, onLog, { stdoutToLog = true, input } = {}) {
   return new Promise(resolve => {
     const child = spawn("bash", ["-lc", cmd], { cwd, env: process.env });
+    // What a person filled in goes to the command as JSON on stdin, never through the shell.
+    child.stdin.on("error", () => {});    // a command that doesn't read it is fine
+    if (input !== undefined) child.stdin.end(JSON.stringify(input));
     let buf = "";
     const out = [];   // the whole stdout; the log is cut into pieces and mixed with stderr
     const flush = () => { if (buf) { onLog(buf); buf = ""; } };
@@ -64,11 +67,12 @@ async function loop() {
 
     console.log(`\n[worker] job #${job.id} (${job.projectId || "?"}/${job.stepId}) in ${job.cwd}`);
     console.log(`         ${job.cmd}`);
-    await post({ log: `$ cd ${job.cwd}\n$ ${job.cmd}\n` });
+    const asked = job.input && Object.keys(job.input).length ? JSON.stringify(job.input) : "";
+    await post({ log: `$ cd ${job.cwd}\n$ ${job.cmd}\n${asked ? `input: ${asked}\n` : ""}` });
     const listing = job.kind === "units";   // its output is data for the board, not something to read in a log
     let posted = Promise.resolve();   // one piece after the other, or the log ends up out of order
     const send = log => { posted = posted.then(() => post({ log })).catch(() => {}); };
-    const { code, stdout } = await runCmd(job.cmd, job.cwd, send, { stdoutToLog: !listing });
+    const { code, stdout } = await runCmd(job.cmd, job.cwd, send, { stdoutToLog: !listing, input: job.input });
     await posted;
     await post({ status: code === 0 ? "done" : "failed", exitCode: code, log: `\n[exit ${code}]\n`, ...(listing ? { output: stdout } : {}) });
     console.log(`[worker] job #${job.id} finished, exit ${code}`);
