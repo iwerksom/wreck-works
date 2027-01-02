@@ -10,6 +10,7 @@ import Inbox from "./inbox";
 import JobLog from "./job-log";
 import Section from "./section";
 import Player from "./player";
+import { costNote, costText, costToMake } from "../lib/cost";
 import { buttonsFor } from "../lib/offers";
 import { isDue, statusWord } from "../lib/units";
 import { labelOf, versionsOf, when } from "../lib/versions";
@@ -67,8 +68,7 @@ export default function Units({ step, list, first, project, projectName, q, refr
   const isGame = shown === inGame;
   // What to put beside the one in the game: what you look at, or else what waits for a choice.
   const other = inGame && (isGame ? versions.find(v => v.kind === "next") : shown);
-  const wide = Boolean(other) && comparing === unit.id;
-  useEffect(() => { if (!other) setComparing(null); }, [Boolean(other)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const wide = Boolean(unit) && comparing === unit.id;    // until you close it, also when nothing is left to choose
   const actions = unit && { step, unit, did: now.action, pictureOf: sheet => pictureOf({ sheet }), q, refresh };
   const kept = shown && shown.kind === "kept" ? shown.version : null;
   const judged = shown && Object.hasOwn(now.judged, shown.version) ? now.judged[shown.version] : null;
@@ -104,6 +104,7 @@ export default function Units({ step, list, first, project, projectName, q, refr
   }
   const due = list.units.filter(u => isDue(st(u))).length;
   const n = countUnits(list);
+  const toMake = costToMake(list.units);
 
   return (
     <>
@@ -119,6 +120,7 @@ export default function Units({ step, list, first, project, projectName, q, refr
           {acceptable.length > 0 && <button className="btn purple" onClick={() => setAccepting(acceptable)}>ACCEPT KNOWN ISSUES ({acceptable.length}) ...</button>}
           <button className="btn ghost" onClick={() => send({ kind: "units" })}>REFRESH LIST</button>
         </div>
+        {toMake && <p className="note">Making {toMake.units === 1 ? "the one" : `the ${toMake.units}`} that {toMake.units === 1 ? "is" : "are"} missing costs {toMake.text}{toMake.unsaid ? `. ${toMake.unsaid} more don't say what they cost` : ""}.</p>}
       {accepting && <Accept units={accepting} states={list.states} chosen={accepting.map(u => u.id)} onClose={() => setAccepting(null)} onAccept={accept} />}
       {(err || list.error) && <div className="uniterr">{err || `The list below is not current: ${list.error}`}</div>}
       {!list.units.length && !list.error && <p className="hint">{list.readAt ? "The game lists no units." : "Waiting for the worker to read the units ..."}</p>}
@@ -164,6 +166,7 @@ export default function Units({ step, list, first, project, projectName, q, refr
                     {!(other && other.kind === "next") && <Actions key={unit.id + kept} {...actions} version={kept} place={inFix ? "view" : null} />}
                   </div>
                 }>
+                {isGame || !inGame ? costText(unit.cost) && <p className="note">{EXISTS(now.status) ? "Making it again costs" : "Making it costs"} {costText(unit.cost)}{costNote(unit.cost) ? `. ${costNote(unit.cost)}` : ""}</p> : null}
                 {many && (
                   <label className="versionpick">Version
                     <select value={shown.version} onChange={e => setLook({ unit: unit.id, version: e.target.value })}>
@@ -189,6 +192,7 @@ export default function Units({ step, list, first, project, projectName, q, refr
                     {acceptable.includes(unit) && <button className="btn purple" title="Say that this one is good enough, with your name and a reason" onClick={() => setAccepting([unit])}>ACCEPT ONLY THIS ONE ...</button>}
                   </div>
                 )}>
+                  {isGame && now.oldGate && <p className="note">The gate itself changed since this result.</p>}
                   {!isGame && <p className="note">The gate judges what is in the game. {kept ? "Put this version back to run it again." : "Use this version first, then run it."}</p>}
                   <JobLog key={unit.id + shown.version} id={many ? (isGame && now.status !== "outdated" ? now.jobId : judged && judged.jobId) : now.jobId} status={shownStatus} step={step.id} unit={unit.id} current={many ? shown.version : unit.version} version={many ? shown.version : null} q={q}
                     none={many ? "The gate has not judged this version." : undefined} />
@@ -199,9 +203,7 @@ export default function Units({ step, list, first, project, projectName, q, refr
               </div>
             </Duo>
             {wide && (
-              <Compare key={unit.id + inGame.version + other.version} step={step} unit={unit} did={now.action} now={inGame} other={other} project={project} projectName={projectName} q={q} onClose={() => setComparing(null)}>
-                <Actions {...actions} version={other.kind === "kept" ? other.version : null} />
-              </Compare>
+              <Compare key={unit.id} step={step} unit={unit} did={now.action} now={inGame} other={other} actions={actions} project={project} projectName={projectName} q={q} refresh={refresh} onClose={() => setComparing(null)} />
             )}
           </div>
         </div>

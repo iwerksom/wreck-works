@@ -70,6 +70,16 @@ export function lookAtInputs(root, inputs = []) {
   return Object.fromEntries(inputs.map(entry => [entry, look(root, entry)]));
 }
 
+// The files that a unit's gate consists of: `gate.files`, and the files of the game
+// that its command names, such as gates/clip.py.
+export function gateFiles(root, gate) {
+  const named = (gate.unit_cmd || "").split(/[\s;&|()"'=]+/).filter(w => w && !w.startsWith("-") && !path.isAbsolute(w) && fs.statSync(path.join(root, w), { throwIfNoEntry: false })?.isFile());
+  return [...new Set([...(Array.isArray(gate.files) ? gate.files : []), ...named])];
+}
+
+// What those look like now, as one text, or null when there are none to follow.
+export const gateLooks = (root, files = []) => (files.length ? JSON.stringify(lookAtInputs(root, files)) : null);
+
 // Why a step's result no longer counts: the inputs that changed since, and
 // whether the step's own tool ran since. null while the result is current, or
 // when there is none. A result from before inputs were remembered has nothing

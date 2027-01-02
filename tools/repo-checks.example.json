@@ -1,0 +1,9 @@
+{
+  "_about": "Settings for tools/repo_checks.py. Copy to repo-checks.json in the game's repository. Everything is optional.",
+  "assets": "MyGame/Assets",
+  "untracked": { "Images": "it is in the backups" },
+  "large_mb": 10,
+  "large_ok": ["docs/"],
+  "weights": false,
+  "json_skip": []
+}

@@ -13,6 +13,7 @@ const { spawn } = require("child_process");
 const HARNESS = process.env.HARNESS || "http://localhost:3100";
 const PROJECT = process.env.FACTORY_PROJECT || null;
 const POLL_MS = Number(process.env.POLL_MS || 2000);
+const ALIVE_MS = 10000;
 const q = PROJECT ? `?project=${encodeURIComponent(PROJECT)}` : "";
 
 async function api(p, opts) {
@@ -37,12 +38,13 @@ function runCmd(cmd, cwd, onLog, { stdoutToLog = true, input } = {}) {
   });
 }
 
-async function loop() {
-  console.log(`[worker] harness=${HARNESS} project=${PROJECT || "(all)"}`);
+// Two of these run at the same time: one for jobs that use the graphics card, one at
+// a time, and one for everything else, so that a long one doesn't hold up the rest.
+async function loop(lane) {
   while (true) {
     let job = null;
     try {
-      job = (await api(`/api/jobs/claim${q}`, { method: "POST" })).job;
+      job = (await api(`/api/jobs/claim?${new URLSearchParams({ lane, ...(PROJECT ? { project: PROJECT } : {}) })}`, { method: "POST" })).job;
     } catch {
       process.stdout.write("\r[worker] harness unreachable, retrying ...   ");
       await new Promise(r => setTimeout(r, 5000));
@@ -59,23 +61,40 @@ async function loop() {
         body: JSON.stringify(Object.assign({ projectId: job.projectId }, body)),
       });
 
+    // A panel that restarts must not lose a result, or stop the other job.
+    const surely = async body => {
+      for (;;) {
+        try { return await post(body); } catch { await new Promise(r => setTimeout(r, 5000)); }
+      }
+    };
+
     if (!job.cwd) {
       console.error(`[worker] job #${job.id} has no cwd; is the panel out of date?`);
-      await post({ status: "failed", exitCode: 126, log: "job carried no project root\n" });
+      await surely({ status: "failed", exitCode: 126, log: "job carried no project root\n" });
+      continue;
+    }
+
+    if (job.kind === "check") {     // does a service answer? Not a job in the queue, so it has no log
+      const { code } = await runCmd(job.cmd, job.cwd, () => {}, { input: {} });
+      await post({ status: code === 0 ? "done" : "failed", exitCode: code }).catch(() => {});
       continue;
     }
 
     console.log(`\n[worker] job #${job.id} (${job.projectId || "?"}/${job.stepId}) in ${job.cwd}`);
     console.log(`         ${job.cmd}`);
+    const beat = setInterval(() => post({ alive: true }).catch(() => {}), ALIVE_MS);
     const asked = job.input && Object.keys(job.input).length ? JSON.stringify(job.input) : "";
-    await post({ log: `$ cd ${job.cwd}\n$ ${job.cmd}\n${asked ? `input: ${asked}\n` : ""}` });
+    await surely({ log: `$ cd ${job.cwd}\n$ ${job.cmd}\n${asked ? `input: ${asked}\n` : ""}` });
     const listing = job.kind === "units";   // its output is data for the board, not something to read in a log
     let posted = Promise.resolve();   // one piece after the other, or the log ends up out of order
     const send = log => { posted = posted.then(() => post({ log })).catch(() => {}); };
     const { code, stdout } = await runCmd(job.cmd, job.cwd, send, { stdoutToLog: !listing, input: job.input });
+    clearInterval(beat);
     await posted;
-    await post({ status: code === 0 ? "done" : "failed", exitCode: code, log: `\n[exit ${code}]\n`, ...(listing ? { output: stdout } : {}) });
+    await surely({ status: code === 0 ? "done" : "failed", exitCode: code, log: `\n[exit ${code}]\n`, ...(listing ? { output: stdout } : {}) });
     console.log(`[worker] job #${job.id} finished, exit ${code}`);
   }
 }
-loop();
+console.log(`[worker] harness=${HARNESS} project=${PROJECT || "(all)"}`);
+loop("rest");
+loop("gpu");

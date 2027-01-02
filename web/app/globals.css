@@ -86,6 +86,7 @@ button { font-family: inherit; cursor: pointer; }
 .pane > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .pane h4 { font-size: 15px; }
 .note { font-size: 13px; color: var(--muted); }
+.section p.note { margin-left: 0; }
 
 .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 .dot.todo { background: #3a4560; }
@@ -138,7 +139,7 @@ option { background: #fff; color: #000; }
 .log .ok { color: var(--teal); } .log .bad { color: var(--red); }
 .empty { color: var(--dim); padding: 40px; text-align: center; width: 100%; }
 .deps button { background: none; border: 0; padding: 0 0 0 6px; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
-.deps .met { color: var(--teal); } .deps .unmet { color: var(--red); }
+.deps .unmet { color: var(--red); }
 
 /* project selector in the header bar */
 .top .projsel {
@@ -300,6 +301,11 @@ ul.legend li { display: flex; align-items: center; gap: 9px; font-size: 12px; }
 .compare::backdrop { background: rgba(5, 7, 15, 0.82); }
 .compare > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .compare h2 { font-size: 18px; }
+.stage.pick { cursor: pointer; }
+.stage.pick:hover { border-color: var(--purple); }
+.stage.picked { border-color: var(--purple); box-shadow: 0 0 0 1px var(--purple); }
+.choice { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 12px; }
+.choice .note { margin: 0; }
 .redo { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 14px; }
 .redo .btnrow { align-items: center; }
 .uniterr { color: var(--red); font-size: 12px; line-height: 1.5; }

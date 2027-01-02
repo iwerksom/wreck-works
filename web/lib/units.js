@@ -7,7 +7,8 @@
 //
 // Where things are kept in a project's db:
 //   db.units[stepId]       { units, unmatched, readAt, error }  the last list read
-//   db.unitResults[stepId] { [unitId]: { status, version, jobId, at } }
+//   db.unitResults[stepId] { [unitId]: { status, version, jobId, at, gate } }
+//   db.gateNow[stepId]     what the files of the gate look like (see rerun.js); a result has its own in `gate`
 //   db.jobs                a job with a unitId is that unit's gate, or an action on it
 
 import { agentOf } from "./agents.js";
@@ -94,7 +95,8 @@ export function faultsIn(log, rules = []) {
 }
 
 // { [unitId]: { status, jobId, action, agent, judged } }. The tool says what exists;
-// for a made unit the gate's result counts, but only for the version it was given.
+// for a made unit the gate's result counts, but only for the version it was given, and
+// while the gate itself is the same (`oldGate` when it isn't).
 // `judged` has the result of each version, so putting one back brings its result back.
 export function unitStates(step, db) {
   const list = (db.units || {})[step.id];
@@ -108,19 +110,22 @@ export function unitStates(step, db) {
     if (j.kind === "action") did[j.unitId] = { status: j.status, jobId: j.id, actionId: j.actionId, finished: j.finished };
     else if (isActive(j)) active[j.unitId] = j;
     else if (j.kind === "gate" && j.version && j.id >= since && Object.hasOwn(RESULT, j.status)) {
-      judged[j.unitId] = { ...judged[j.unitId], [j.version]: { status: RESULT[j.status], version: j.version, jobId: j.id } };
+      judged[j.unitId] = { ...judged[j.unitId], [j.version]: { status: RESULT[j.status], version: j.version, jobId: j.id, gate: j.gateLooks || null } };
     }
   }
+  const gateNow = (db.gateNow || {})[step.id];
   const out = {};
   for (const u of list ? list.units : []) {
     const mine = Object.hasOwn(judged, u.id) ? judged[u.id] : {};
     const last = Object.hasOwn(results, u.id) ? results[u.id] : null;
     const r = last && last.version !== u.version && Object.hasOwn(mine, u.version) ? mine[u.version] : last;
     const job = Object.hasOwn(active, u.id) ? active[u.id] : null;
+    const oldGate = Boolean(r && r.gate && gateNow && r.gate !== gateNow);     // a result from before this was kept stays
     let status = u.status;
     if (job) status = job.status;
-    else if (u.status === "made") status = !r ? "todo" : r.version !== u.version ? "outdated" : r.status;
+    else if (u.status === "made") status = !r ? "todo" : r.version !== u.version || oldGate ? "outdated" : r.status;
     out[u.id] = { status, jobId: job ? job.id : r ? r.jobId : null, action: Object.hasOwn(did, u.id) ? did[u.id] : null, agent: agentOf(db, step.id, u.id), judged: mine };
+    if (oldGate && status === "outdated") out[u.id].oldGate = true;
     if (status === "failed" && step.gate && step.gate.accept) {
       const judged = db.jobs.find(j => j.id === r.jobId);
       out[u.id].faults = judged ? faultsIn(judged.log, step.gate.accept.rules) : [];

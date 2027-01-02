@@ -14,6 +14,7 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
+import { costText } from "./cost.js";
 import { queueAction, queueUnitList } from "./jobs.js";
 import { actionsOf, isForFile, isForUnit, isForVersion, isOffered } from "./offers.js";
 import { hasUnits } from "./units.js";
@@ -80,6 +81,7 @@ export function switchWatch(db, project, step, on) {
     const action = actionsOf(step).find(a => a.id === watch.action);
     if (!action || !isForUnit(step, action) || isForVersion(action) || isForFile(action)) throw new Error(`watch.action "${watch.action}" is not an action for one unit`);
     if (action.input) throw new Error(`"${watch.action}" asks a person something, so it can't start by itself`);
+    if (costText(action.cost)) throw new Error(`"${watch.action}" costs something, so a person has to start it`);
     let files;
     try {
       files = filesIn(project.root, watch);

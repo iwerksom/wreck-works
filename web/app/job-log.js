@@ -63,6 +63,7 @@ export default function JobLog({ id, status, step, unit = null, current = null, 
         {ready && <> · {nameOf(job)} · <span className={"status " + dotOf(job)}>{wordOf(job)}</span>{job.finished ? ` · ${when(job.finished)}` : ""}</>}
         {pick && <button className="link" onClick={() => setPick(null)}>Show the last {noun}</button>}
       </h3>
+      {ready && job.by && <p>{job.status === "done" ? "Signed off" : "Turned down"} by {job.by}</p>}
       {ready && job.accepted && <p>Accepted by {job.accepted.by}: {job.accepted.why}</p>}
       {ready && current && job.version && job.version !== current && <p>This run judged another version of the file.</p>}
       {!pick && after}
@@ -80,7 +81,7 @@ export default function JobLog({ id, status, step, unit = null, current = null, 
             <span className={"dot " + dotOf(r)} />
             <span className="when">{when(r.finished || r.created)}</span>
             <span>{wordOf(r)}</span>
-            <span className="what">{nameOf(r)}{r.accepted ? ` · ${r.accepted.by}` : ""}</span>
+            <span className="what">{nameOf(r)}{r.accepted ? ` · ${r.accepted.by}` : r.by ? ` · ${r.by}` : ""}</span>
           </button>
         ))}
       </div>

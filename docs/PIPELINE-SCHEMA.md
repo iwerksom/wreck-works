@@ -13,6 +13,7 @@ harness.
   "description": "...",
   "profile": { /* see below */ },  // optional; what the steps were chosen from
   "phases": ["World", "Content", "Model", "Game", "Release"],
+  "services": { /* optional: programs that steps need, see "What a step needs to run" */ },
   "steps": [ /* see below */ ]
 }
 ```
@@ -59,6 +60,9 @@ recipe prose inside them.
   "manual_recipe": "...",         // instructions, when a human does it
   "actions": [ /* optional: what the game can do here, see below */ ],
   "agent_rules": ["..."],         // optional: what an AI agent has to know here, see below
+  "needs": ["comfyui"],           // optional: services its gate and actions wait for, see below
+  "gpu": true,                    // optional: its gate and actions use the graphics card, see below
+  "cost": "about a day",          // optional: what doing it costs, see below
   "gate": {
     "kind": "automated",          // "automated" | "review"
     "cmd": "node test/calibrate.js",
@@ -80,7 +84,7 @@ recipe prose inside them.
   worker machine. Write it exactly as you would type it there. A meaningful
   exit code is the whole contract; see [Exit codes](#exit-codes).
 - **`gate.kind: "review"` means `cmd` must be `null`.** The panel shows sign-off
-  buttons instead of a run button and records who approved and why.
+  buttons instead of a run button and records [who approved what, and when](#sign-offs).
 - **Some gates must stay human.** Audio is the canonical case: the first
   synthesised soundscape shipped fatiguing static precisely because no ear ever
   gated it. Encode that as a review gate, not as a TODO.
@@ -135,6 +139,48 @@ command, and the board draws the button, the form and the log. So a game's tool 
 - In a [step with units](#a-step-with-units) an action is for one unit, and is there only when the list
   [offers it](#what-can-be-done-with-a-unit). With `"for": "step"` it is one command for the whole step.
 
+### What a step needs to run
+
+Some work needs a program that isn't always on, such as a local ComfyUI. Name it once, with a command that says whether it answers:
+
+```jsonc
+"services": {
+  "comfyui": {
+    "name": "ComfyUI",                                                      // what the board calls it
+    "check": "curl.exe -sf -m 3 -o NUL http://127.0.0.1:8188/system_stats", // ends with 0 when it answers
+    "help": "Start it on the desktop."                                      // optional: what to do when it doesn't
+  }
+}
+```
+
+Then put `"needs": ["comfyui"]` on an action or on `gate`, or on the step for both. Put it only where it is used: a gate that can judge without
+ComfyUI shouldn't wait for it.
+
+- While a service doesn't answer, the work stays in the queue and the step says what it is **waiting for**. Other work passes it. It starts
+  by itself when the service answers, or a person stops the wait.
+- The worker runs `check` in the project's folder, only when something needs it, and at most every 15 seconds. It gets 10 seconds to answer.
+- An action on a unit that waited reads the list again first. If the game no longer offers it, nothing is done.
+- A name that isn't in `services` makes the gate or action end as "could not run".
+
+**`"gpu": true`**, in the same places, is for work that uses the graphics card. One such job runs at a time, across every game on the board,
+and the others wait for it in the same way. Everything else carries on meanwhile, except in the same step, where jobs keep their order. The
+board knows only the jobs that it started itself: something you train in a terminal doesn't hold them back.
+
+### What it costs
+
+`cost` is a text, or an amount that the board can add up:
+
+```jsonc
+"cost": { "amount": 300, "unit": "Krea units", "note": "Without retries." }    // or "about 300 Krea units"
+```
+
+- On an **action** it is what pressing the button spends. It is on the button itself. An action that costs something can't be started by
+  [watching a folder](#watching-a-folder).
+- On a **unit** in the list it is what making that one costs, also when that is done elsewhere. The board shows it with the unit, and adds up
+  those that are `missing`.
+- On a **step** it is shown under "About this step".
+- The board spends nothing and keeps no account: it only says what the game told it.
+
 ### When a result goes out of date
 
 A result belongs to the `inputs` it was given for. The board remembers what they looked like when the gate started, or when a person signed
@@ -144,10 +190,32 @@ Running the gate again, or signing off again, clears it. So does putting the old
 - An input is a file, a name with `*` in it, or a folder. `*` stands for part of one name, and a folder means the files directly in it.
 - An input that matches no file in the game's folder, such as `"built game"`, can't be followed. It never puts the step out of date.
 - An added input counts as a change: the result was given without looking at it.
-- `outputs` are not compared.
+- **The gate then runs again by itself**, once the inputs have been still for ten seconds. The same happens after an action for the whole
+  step. So a gate should be safe to run at any time. A person can switch it off per step, under SETTINGS. It is off from the start for a gate
+  that took over a minute last time. It doesn't start for a change that the gate itself made, while an agent or an action is at work on the
+  step, or more than ten times in an hour. A sign-off is never given by itself.
+- `outputs` are not compared, except for a [sign-off](#sign-offs).
 - In a step with units, each unit's `version` decides instead. Let it cover everything the gate's answer depends on.
 - A result from before the board remembered inputs stays as it is until the next one.
 - The panel reads the files, so it has to be on the same machine as the game.
+
+### Sign-offs
+
+When a person signs a review step off, or turns it down, the board asks for a name and what was checked, and writes it in the game's folder:
+
+```jsonc
+// signoffs/story_signoff.json: every sign-off of that step, the last one counts
+[{ "by": "Ann", "at": "2027-01-02T16:03:21.476Z", "passed": true, "note": "Read all three", "files": { "docs/SCENE-1.md": "9f2c11d07a3e4b5c" } }]
+```
+
+- **Commit it in the game's repo.** Then the sign-off counts on every machine, and git keeps its history. On a branch without it, the step
+  isn't signed off.
+- **It lapses when an approved file changes**: the step is out of date until someone signs it off again. Putting the old file back brings the
+  sign-off back.
+- The approved files are the step's `inputs` and `outputs`, written [in the same way](#when-a-result-goes-out-of-date). When those don't say it
+  well, `"approves": ["docs/SCENE-1.md", "art/heroes/*.png"]` on `gate` replaces them. Leave out files that are written after the sign-off.
+- The contents are compared byte for byte, so a machine that checks text out with other line endings sees another file.
+- A sign-off from before they were kept in the repo still counts on the board where it was given.
 
 ### Exit codes
 
@@ -304,6 +372,7 @@ The command prints this, in UTF-8, on stdout. Warnings belong on stderr.
 - **`labels`** group the units and fill in `unit_cmd`. A value that is filled in may hold only letters, digits, `_` and `-`, and may not
   start with `-`; otherwise nothing is run.
 - **`unmatched`** lists files that belong to no unit, so they aren't overlooked. The board can [ask what they are](#watching-a-folder).
+- **`cost`** is what making this one costs. See [what it costs](#what-it-costs).
 - **`source`** is the file that waits to be worked on for this unit, such as the newest clip in the inbox. It is what
   [watching a folder](#watching-a-folder) goes by. Like every path here, it is relative to the game's folder, with forward slashes.
 - **Unknown fields** are ignored, so the format can grow.
@@ -315,6 +384,9 @@ What the board makes of it:
 - Opening a made unit plays its sheet at the speed it has in the game. It can be paused and stepped through frame by frame, and its marks
   are shown. A move that doesn't loop rests on its last frame before it starts again.
 - A result counts only for the version it was given. Another version makes the unit **out of date**.
+- It also counts only for the gate that gave it. The board follows the files that `gate.unit_cmd` names, such as `gates/clip.py`. Name what
+  those use in `"files": ["tools/clips/*.py"]` in the `gate`, written like [`inputs`](#when-a-result-goes-out-of-date). When one changes,
+  every unit is out of date, and their gates run again by themselves if that took no more than a minute in all the last time.
 - The step passes when every made unit has passed. Missing and waiting units are counted, but hold nothing up.
 - A unit whose gate could not run is due again, and RUN GATE ON NEW OR CHANGED includes it.
 - If the list can't be read, the step fails and says why.
@@ -341,6 +413,9 @@ The list says for each unit which of the step's [actions](#actions) make sense n
 - **`next`** is a version that waits for a person's choice. It needs a `version` of its own. The page switches between it and the one in the
   game, and **COMPARE AND CHOOSE** opens a window with the two side by side and the unit's actions. With the same `frames`, `fps` and
   `loop`, one set of controls moves both. `title` is its heading, and `message` a short note beside it.
+- In that window an action called **`keep_old`** has its button under the version in the game, and one called **`use`** under the new one. A
+  click on the picture does the same as its button. Both need to be without `input`; other actions are below the pictures. The window stays
+  open after a choice, says how it went, and closes with CLOSE or Esc.
 - In that window a person can also say what is wrong with the new version. **COPY PROMPT** puts those words in a task for an AI agent, with
   both sheets and the last action's command and output. To try again on the board itself, offer an action with an [`input`](#actions).
 - **`versions`** and **`at`** give a person more than one version to go back to. See [earlier versions](#earlier-versions).

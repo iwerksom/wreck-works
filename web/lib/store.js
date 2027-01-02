@@ -30,8 +30,10 @@ export function writeDb(project, db) {
 
 export function update(project, fn) {
   const db = readDb(project);
+  const before = JSON.stringify(db);
   const out = fn(db) || db;
-  writeDb(project, out);
+  // Workers ask for work all the time, and mostly there is none.
+  if (JSON.stringify(out) !== before) writeDb(project, out);
   return out;
 }
 

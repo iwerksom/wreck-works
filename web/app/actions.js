@@ -4,25 +4,40 @@ import { useState } from "react";
 import { Pane } from "./duo";
 import JobLog from "./job-log";
 import Section from "./section";
+import { costNote, costText } from "../lib/cost";
 import { actionTitle, buttonsFor, stepsAfter } from "../lib/offers";
 
 // Only an action that asks something needs the form, and it is large.
 const ActionForm = dynamic(() => import("./action-form"), { ssr: false, loading: () => <p className="hint">Opening the form ...</p> });
 
+// What pressing it costs is on the button itself, so nobody finds out afterwards.
+export const nameOf = a => actionTitle(a) + (costText(a.cost) ? ` (costs ${costText(a.cost)})` : "");
+
 export const busy = did => Boolean(did) && (did.status === "queued" || did.status === "running");
 
-const How = ({ how }) => (Array.isArray(how) ? <ol>{how.map((t, i) => <li key={i}>{String(t)}</li>)}</ol> : how ? <p>{String(how)}</p> : null);
+export const How = ({ how }) => (Array.isArray(how) ? <ol>{how.map((t, i) => <li key={i}>{String(t)}</li>)}</ol> : how ? <p>{String(how)}</p> : null);
+
+// Queues an action and returns its job. Throws with the reason when the board refuses it.
+export async function startAction(q, body) {
+  const r = await fetch("/api/jobs" + q, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ kind: "action", ...body }),
+  });
+  const got = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(got.error || r.statusText);
+  return got.job;
+}
 
 // What the game can do for a step, or for one unit: a button per action and the
 // form of the one you opened. A step gets a section with what was done before; for
 // a unit that is the ActionLog, so that the page decides where it goes. With `version`,
 // one that the game kept, it has the actions for that version, and with `place` only
-// those that belong there (see buttonsFor).
-export default function Actions({ step, unit = null, version = null, place = null, did, pictureOf, q, refresh }) {
+// those that belong there (see buttonsFor). `skip` has the ids that are shown elsewhere.
+export default function Actions({ step, unit = null, version = null, place = null, skip = [], did, pictureOf, q, refresh }) {
   const [open, setOpen] = useState(null);    // the action whose form is open
   const [err, setErr] = useState(null);
   const [sent, setSent] = useState(null);    // what the last form held, for when it didn't work
-  const now = buttonsFor(step, { unit, version, place });
+  const now = buttonsFor(step, { unit, version, place }).filter(a => !skip.includes(a.id));
   if (!now.length) return null;
 
   const valuesOf = action => (unit && unit.values ? unit.values[action.id] : undefined);
@@ -35,11 +50,7 @@ export default function Actions({ step, unit = null, version = null, place = nul
   async function send(action, input) {
     setErr(null);
     try {
-      const r = await fetch("/api/jobs" + q, {
-        method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ stepId: step.id, kind: "action", actionId: action.id, ...(unit ? { unitId: unit.id } : {}), ...(version ? { version } : {}), ...(input ? { input } : {}) }),
-      });
-      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+      await startAction(q, { stepId: step.id, actionId: action.id, ...(unit ? { unitId: unit.id } : {}), ...(version ? { version } : {}), ...(input ? { input } : {}) });
       if (input) setSent({ id: action.id, input, from: JSON.stringify(valuesOf(action)) });
       setOpen(null);
     } catch (e) {
@@ -54,13 +65,14 @@ export default function Actions({ step, unit = null, version = null, place = nul
       <div className="btnrow">
         {now.map(a => (
           <button key={a.id} className={`btn ${place === "fix" ? "main" : "purple"} action`} title={a.help} disabled={busy(did)} aria-expanded={a.input ? open === a.id : undefined}
-            onClick={() => (a.input ? setOpen(open === a.id ? null : a.id) : send(a))}>{actionTitle(a)}{a.input ? " ..." : ""}</button>
+            onClick={() => (a.input ? setOpen(open === a.id ? null : a.id) : send(a))}>{nameOf(a)}{a.input ? " ..." : ""}</button>
         ))}
       </div>
-      {unit && now.filter(a => a.how || (place === "fix" && a.help)).map(a => (
+      {unit && now.filter(a => a.how || costNote(a.cost) || (place === "fix" && a.help)).map(a => (
         <details key={a.id} className="how">
           <summary>How &quot;{actionTitle(a)}&quot; works</summary>
           {a.help && <p>{a.help}</p>}
+          {costNote(a.cost) && <p>{costNote(a.cost)}</p>}
           <How how={a.how} />
         </details>
       ))}
