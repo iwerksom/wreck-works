@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { cellOf, frameAt, marksOf, sheetProblem, viewProblem } from "../lib/play.js";
+import { cellOf, frameAt, marksOf, sheetProblem, viewProblem, inStep } from "../lib/play.js";
 import { readPicture } from "../lib/picture.js";
 
 const view = { kind: "sheet", file: "a.png", cell: [10, 20], columns: 4, frames: 6, fps: 10, loop: true, marks: { hit: [5, 2], land: [3] } };
@@ -62,4 +62,10 @@ test("an order picks frames from a larger sheet", () => {
   assert.equal(sheetProblem(v, 30, 40), null);
   assert.match(sheetProblem(v, 30, 20), /need/);
   for (const order of [[1], [1, -1], "x"]) assert.match(viewProblem({ ...v, order }), /order/);
+});
+
+test("two versions move together only with the same frames, speed and loop", () => {
+  const v = { kind: "sheet", file: "a.png", cell: [10, 10], columns: 4, frames: 8, fps: 12, loop: true };
+  assert.ok(inStep(v, { ...v, file: "b.png" }));
+  for (const other of [{ frames: 7 }, { fps: 24 }, { loop: false }, { cell: null }]) assert.ok(!inStep(v, { ...v, ...other }));
 });

@@ -303,7 +303,7 @@ export default function Factory() {
               <Actions step={step} did={st.action} q={q} refresh={refresh} />
 
               {units[step.id] ? (
-                <Units step={step} list={units[step.id]} first={first} project={data.project.id} q={q} refresh={refresh} />
+                <Units step={step} list={units[step.id]} first={first} project={data.project.id} projectName={data.project.name} q={q} refresh={refresh} />
               ) : (
                 <Section title={step.gate.kind === "review" ? "Sign-offs" : step.actions ? "Gate runs" : "Runs"}>
                   <JobLog id={st.lastJobId} status={st.status} step={step.id} q={q} report={{ step, projectName: data.project.name }} none={step.gate.kind === "review" ? "Not signed off on this board yet." : undefined} />

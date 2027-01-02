@@ -1,32 +1,6 @@
 "use client";
-import { useState } from "react";
+import CopyPrompt from "./copy-prompt";
 import { agentPrompt, fixFor, headline, moreThanShown, readReport } from "../lib/report";
-
-function CopyPrompt({ text }) {
-  const [state, setState] = useState(null);   // "copied", or "manual" when the browser refuses
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text);
-      setState("copied");
-      setTimeout(() => setState(s => (s === "copied" ? null : s)), 2500);
-    } catch {
-      setState("manual");     // no clipboard on a page that is not localhost or https
-    }
-  }
-  return (
-    <>
-      <div className="btnrow">
-        <button className="btn purple" title="A task with everything your AI agent needs to start" onClick={copy}>COPY PROMPT</button>
-        <span className="copied" role="status">{state === "copied" ? "Copied" : ""}</span>
-      </div>
-      {state === "manual" && (
-        <label className="ask">The browser did not allow copying. Copy it from here:
-          <textarea readOnly rows={10} value={text} onFocus={e => e.target.select()} />
-        </label>
-      )}
-    </>
-  );
-}
 
 // A gate's run for a person: what it says in short, what is wrong, and what to
 // do. The console itself is beside it. An earlier run gets no task to copy.

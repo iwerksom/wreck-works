@@ -48,3 +48,7 @@ export function marksOf(view) {
     .filter(m => Number.isInteger(m.frame) && m.frame >= 0 && m.frame < view.frames)
     .sort((a, b) => a.frame - b.frame);
 }
+
+// Two versions that can be moved by one set of controls: frame n of the one is
+// frame n of the other.
+export const inStep = (a, b) => !viewProblem(a) && !viewProblem(b) && a.frames === b.frames && a.fps === b.fps && Boolean(a.loop) === Boolean(b.loop);
