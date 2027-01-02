@@ -127,9 +127,6 @@ export default function Units({ step, list, first, project, projectName, q, refr
           ["PLAY", "Plays the clip at its speed in the game. Space does the same, except while you type."],
           ["Version", "Appears when the game kept more than one. Pick one to see it, with the gate runs that judged it. What is in the game does not change until you put a version back."],
           ["COMPARE AND CHOOSE", "Appears when a new version waits. Shows it beside the one in the game, with what you can do about it, and a prompt to copy when it is not good enough."],
-          ["What to do", "Appears when the open one failed. What the game suggests comes first, with its button. Below it, COPY PROMPT copies a task for your AI agent, with what the gate found and what you add yourself."],
-          ["ACCEPT ONLY THIS ONE", "Appears when the open one failed. Does the same as ACCEPT KNOWN ISSUES above, for this one alone."],
-          ["RUN GATE ON THIS ONE", "Checks the open one again, for example after you replaced its file."],
         ]}>
         <div className="panes">
           <div className="unitlist">
@@ -174,7 +171,12 @@ export default function Units({ step, list, first, project, projectName, q, refr
               </Pane>
               <div className={"gateside" + (toFix ? " tofix" : "")}>
               {shown && step.gate.unit_cmd && (
-                <Pane title="Its gate" note={isGame ? null : `for the ${shown.kind === "next" ? "new" : "earlier"} version you picked`} actions={isGame && EXISTS(now.status) && (
+                <Pane title="Its gate" help={[
+                  ["The gate", `Checks this one by the step's rules: ${step.gate.criteria}`],
+                  isGame && EXISTS(now.status) && ["RUN GATE ON THIS ONE", "Checks it again, for example after you replaced its file."],
+                  isGame && acceptable.includes(unit) && ["ACCEPT ONLY THIS ONE", "For a fault you can live with. You give your name and a reason, and it counts as passed until the file changes."],
+                  ["Last run", "What the gate said, word for word. Below it are the earlier runs: pick one to read it."],
+                ]} note={isGame ? null : `for the ${shown.kind === "next" ? "new" : "earlier"} version you picked`} actions={isGame && EXISTS(now.status) && (
                   <div className="btnrow">
                     <button className="btn" title="Check this one again" disabled={now.status === "running" || now.status === "queued"} onClick={() => send({ kind: "gate", unitId: unit.id })}>RUN GATE ON THIS ONE</button>
                     {acceptable.includes(unit) && <button className="btn purple" title="Say that this one is good enough, with your name and a reason" onClick={() => setAccepting([unit])}>ACCEPT ONLY THIS ONE ...</button>}

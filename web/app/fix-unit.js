@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import CopyPrompt from "./copy-prompt";
 import { Pane } from "./duo";
+import { actionTitle, buttonsFor } from "../lib/offers";
 import { actionPrompt, agentPrompt, fixFor, readReport } from "../lib/report";
 
 // What to do about one unit that did not pass. It needs nothing from the game,
@@ -25,7 +26,12 @@ export default function FixUnit({ step, unit, state, project, projectName, q, me
   const about = ready && { job, step, unit, faults, words, projectName, report: readReport(job.log), board: { origin: window.location.origin, project } };
   const name = unit.title || unit.id;
   return (
-    <Pane title="What to do">
+    <Pane title="What to do" help={[
+      ["The fault", "What the gate found, and what the game says about it."],
+      fix && [buttonsFor(step, { unit, place: "fix" }).map(actionTitle).join(", "), "What the game suggests. Unfold the line under it to read how it works. It never marks anything as passed: run the gate again afterwards."],
+      lacks && ["COPY PROMPT TO ADD AN ACTION", "A task for your AI agent: give the game a button for this kind of fault. It doesn't mend this one by itself."],
+      ["COPY PROMPT", "A task for your AI agent: find the cause and mend this one. It has the gate's answer, and what you write in the field."],
+    ]}>
       <div className="sect report">
         {faults.length > 0 && <ul>{faults.map((f, i) => <li key={i}><b>{f.rule}:</b> {f.what}</li>)}</ul>}
         {message && <p className="headline">{message}</p>}

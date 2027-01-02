@@ -63,6 +63,7 @@ button { font-family: inherit; cursor: pointer; }
 .helptext { background: var(--panel2); border: 1px solid rgba(185, 138, 255, 0.4); border-radius: 6px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .helptext[hidden] { display: none; }
 .helptext > div { display: grid; grid-template-columns: 240px minmax(0, 75ch); gap: 4px 16px; font-size: 13px; line-height: 1.55; }
+.pane .helptext > div { grid-template-columns: 1fr; gap: 1px; }
 .helptext dt { font-weight: 600; }
 .helptext dd { color: var(--muted); }
 .workhead + .helptext { margin-top: -18px; }
