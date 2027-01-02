@@ -62,6 +62,13 @@ export const moreThanShown = check => Math.max(0, (check.count || 0) - check.det
 
 const TAIL = 60;    // lines of console in the task, when the output named no check
 
+// A gate measures, and doesn't know what matters. Accepting is only mentioned for
+// a fault that the step lets a person accept.
+const lookFirst = (step, faults) => [
+  "First look at the work itself, not only at the gate's answer. Tell me in one or two sentences what is wrong, and whether it matters in the game. If you can't open it, say so, and don't judge it from the gate's text.",
+  step.gate.accept && faults.length > 0 && "If it is good enough, change nothing, suggest that I accept it, with a reason, and stop. Never accept it yourself.",
+].filter(Boolean).join(" ");
+
 // The task, to paste into an agent that knows nothing about this board. With
 // `unit` it is about that one, with its `faults` and what the person added.
 export function agentPrompt({ job, step, projectName, report, board = null, unit = null, faults = [], words = "" }) {
@@ -82,13 +89,14 @@ export function agentPrompt({ job, step, projectName, report, board = null, unit
       fixFor(step, c) && `What to do: ${fixFor(step, c)}`,
     ].filter(Boolean).join("\n")) : [tail.length ? `The end of the console output:\n${tail.join("\n")}` : "It printed nothing."]),
     faults.map(f => fixFor(step, { name: f.rule }) && `What to do about ${f.rule}: ${fixFor(step, { name: f.rule })}`).filter(Boolean).join("\n"),
+    !norun && lookFirst(step, faults),
     [
-      "Run the command first: the files may have changed since this result.",
+      "Run the command before you change anything: the files may be newer than this result.",
       "Fix the cause, not the gate: don't loosen a check, and don't accept a fault on my behalf.",
       "If something can be fixed in more than one way and the choice changes the game, ask me.",
       unit && "If it can't be repaired and has to be made again, say so. Ask me before anything that costs money or credits, and show me what you would ask for.",
       unit && "Keep a copy of the version in the game before you replace it.",
-      "Run the command again when you are done, and tell me what you changed and what it says now.",
+      "Run the command again when you are done, and tell me what you changed, what it says now and what you could not test.",
     ].filter(Boolean).join("\n"),
     askToReport(board, step.id, unit && unit.id),
   ];
@@ -104,8 +112,9 @@ export function actionPrompt({ job, step, unit, faults = [], words = "", project
   return [
     `In ${projectName}, "${unit.title || unit.id}" failed the gate "${step.name}", and the game suggests no action that mends it. Give the game one, so that I can start it with a button on my board, The Wreck Works.`,
     [`Project folder: ${job.cwd}`, `Step in pipeline.json: ${step.id}`, `Unit: ${unit.id}, with labels ${JSON.stringify(unit.labels || {})}`, `The gate's command: ${job.cmd}`, `The command that lists the units: ${step.units}`].join("\n"),
-    [`What the gate found:`, ...found, unit.message].filter(Boolean).join("\n"),
+    [`What the gate found:`, ...found, unit.message, sheetLine("In the game now", unit.view)].filter(Boolean).join("\n"),
     words.trim() && `What I want you to know: ${words.trim()}`,
+    lookFirst(step, faults),
     step.manual_recipe && `How the step is done: ${step.manual_recipe}`,
     has.length ? `The step has these actions already:\n${has.join("\n")}\nThis unit offers ${(unit.actions || []).length ? unit.actions.join(", ") : "none of them"}. If one of them mends this, find out why it isn't offered here or marked with "place": "fix", and mend that instead of adding another.` : "The step has no actions yet.",
     [
@@ -117,10 +126,12 @@ export function actionPrompt({ job, step, unit, faults = [], words = "", project
       "- The whole format is in docs/PIPELINE-SCHEMA.md in the wreck-works repository.",
     ].join("\n"),
     [
+      "Take the smallest change that mends it: an action that exists, then a new one, and new source material last.",
+      "Never change the gate or its limits to make something pass. If the gate is wrong, say so.",
       "Make it work for every unit with the same fault, not only this one.",
       "Keep the version in the game until I have chosen the new one, if the action replaces something.",
       "If a command can't mend it, such as when it needs a new clip, let the action prepare that for me. It may not spend money or credits by itself.",
-      "Test it on a copy, and don't change what is in the game. Then tell me what you added and what I should press.",
+      "Test it on a copy, and don't change what is in the game. Then tell me what you added, what you could not test and what I should press.",
     ].join("\n"),
     askToReport(board, step.id, unit.id),
   ].filter(Boolean).join("\n\n") + "\n";
