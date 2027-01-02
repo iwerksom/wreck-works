@@ -271,8 +271,6 @@ ul.legend li { display: flex; align-items: center; gap: 9px; font-size: 12px; }
 .unitactions { display: flex; flex-direction: column; gap: 12px; }
 .pane > .unitactions { flex-flow: row wrap; gap: 8px; }
 .pane > .note, .runs > .link { margin-left: 0; }
-.donebefore > summary { cursor: pointer; font-size: 13px; color: var(--muted); }
-.donebefore > .sect { margin-top: 10px; }
 
 .versionpick { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
 .versionpick select { flex: 1; min-width: 0; font-family: inherit; font-size: 13px; }
@@ -325,10 +323,14 @@ ul.legend li { display: flex; align-items: center; gap: 9px; font-size: 12px; }
 .report .todo { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
 .report .btnrow { align-items: center; }
 .how > summary { cursor: pointer; font-size: 13px; color: var(--muted); }
-.how > ol { padding-left: 20px; }
+.how > ol, .after > ol { padding-left: 20px; }
+.how > .log { margin-top: 8px; }
+.after { margin: 12px 0; }
+.after > p, .after > ol { font-size: 13px; line-height: 1.6; max-width: 75ch; }
+.runs .after > h4 { color: inherit; }
 .how > p, .how > ol { margin-top: 8px; font-size: 13px; line-height: 1.6; color: var(--muted); max-width: 75ch; }
 /* the gate, and under it what to do: a long log may not push that off the screen */
-.gateside { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
+.side { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
 .gateside.tofix .log { max-height: 220px; }
 .gateside.tofix .runlist { max-height: 110px; }
 .copied { font-size: 13px; color: var(--teal); }
@@ -428,6 +430,7 @@ ul.legend li { display: flex; align-items: center; gap: 9px; font-size: 12px; }
 .pickside .stage { height: min(34vh, 320px); }
 .pickrow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; }
 .pickrow label { display: flex; flex-direction: column; gap: 4px; }
+.btnrow + .check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
 .pickrow .check { flex-direction: row; align-items: center; gap: 8px; min-height: 34px; }
 .actionform .pickrow input[type="number"] { width: 78px; }
 .actionform .pickrow select { width: auto; }

@@ -25,4 +25,14 @@ export function buttonsFor(step, { unit = null, version = null, place = null } =
   });
 }
 
+// What a person still has to do after an action, when its button is gone and its
+// steps with it. null when it didn't work, while the button is there, and after a
+// day: by then it is done, or forgotten.
+const DAY = 24 * 60 * 60 * 1000;
+export function stepsAfter(step, unit, did, now = Date.now()) {
+  if (!did || !["done", "choose"].includes(did.status) || now - did.finished >= DAY) return null;
+  const action = actionsOf(step).find(a => a.id === did.actionId);
+  return action && action.how && !isForVersion(action) && !isOffered(unit, action.id) ? action : null;
+}
+
 export const actionTitle = action => action.title || action.id;

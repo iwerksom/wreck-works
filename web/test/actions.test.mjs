@@ -5,7 +5,7 @@ import os from "os";
 import path from "path";
 import { lookAtInputs, outOfDate } from "../lib/inputs.js";
 import { claimJob, finishJob, queueAction, queueStepGate, queueUnitList, resetStep, runsOf, signOff } from "../lib/jobs.js";
-import { buttonsFor } from "../lib/offers.js";
+import { buttonsFor, stepsAfter } from "../lib/offers.js";
 import { stepStatus, unitStates } from "../lib/units.js";
 
 function game(t, files) {
@@ -217,4 +217,14 @@ test("an action that mends a fault can be shown apart from the others", () => {
   assert.deepEqual(ids({ unit, place: "view" }), ["look", "earlier"]);
   assert.deepEqual(ids({ unit, version: "a" }), ["back"]);
   assert.deepEqual(ids({}), ["all"]);
+});
+
+test("the steps of an action stay when its button is gone", () => {
+  const s = { id: "s", units: "list", actions: [{ id: "use", how: ["Press it.", "Run its gate."] }, { id: "plain" }] };
+  const did = { status: "done", actionId: "use", finished: 1000 };
+  const gone = { id: "u", actions: [] };
+  assert.equal(stepsAfter(s, gone, did, 2000).id, "use");
+  assert.equal(stepsAfter(s, gone, did, 1000 + 25 * 3600 * 1000), null, "a day later it is old news");
+  assert.equal(stepsAfter(s, { ...gone, actions: ["use"] }, did, 2000), null, "the button has them");
+  for (const other of [null, { ...did, status: "failed" }, { ...did, status: "running" }, { ...did, actionId: "plain" }, { ...did, actionId: "removed" }]) assert.equal(stepsAfter(s, gone, other, 2000), null);
 });

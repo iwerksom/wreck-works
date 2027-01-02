@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { faultsIn, fillCommand, parseUnits, stepStatus, unitStates, verdict } from "../lib/units.js";
-import { claimJob, finishJob, queueAccept, queueStepGate, queueUnitGates, queueUnitList, resetStep, runsOf, signOff } from "../lib/jobs.js";
+import { autoGate, claimJob, finishJob, queueAccept, queueStepGate, queueUnitGates, queueUnitList, resetStep, runsOf, signOff } from "../lib/jobs.js";
 
 // Levels, not clips: nothing here may depend on what a unit is.
 const project = { id: "p", root: "/p" };
@@ -199,4 +199,31 @@ test("a sign-off is one of the step's runs", () => {
   signOff(db, project, { id: "play" }, { passed: true, note: "Ann: good", briefVersion: "b1" });
   assert.equal(db.steps.play.status, "passed");
   assert.deepEqual(runsOf(db, "play").map(r => r.status), ["done", "failed"]);
+});
+
+test("the gate runs by itself for what changed, and only then", () => {
+  const db = read(unit("a"), unit("b"));
+  const see = (units, judge) => {       // reads the list like the worker's route does
+    const ran = [];
+    queueUnitList(db, project, step);
+    for (let job, n = 0; (job = claimJob(db, project)) && n < 40; n++) {
+      if (job.kind !== "units") ran.push(job.unitId);
+      const changed = finishJob(db, job, { status: "done", exitCode: 0, output: job.kind === "units" ? listing(...units) : "" });
+      if (job.kind === "gate" && judge) judge(units);
+      autoGate(db, project, step, changed || []);
+    }
+    return ran;
+  };
+  assert.deepEqual(see([unit("a"), unit("b")]), [], "nothing changed, though nothing was judged");
+  assert.deepEqual(see([unit("a", "made", "v2"), unit("b")]), ["ice/a"]);
+  assert.equal(db.jobs.findLast(j => j.unitId === "ice/a").auto, true);
+  assert.deepEqual(see([unit("a", "made", "v2"), unit("b"), unit("c")]), ["ice/c"], "a new one");
+  assert.deepEqual(see([unit("a", "made", "v3"), unit("b"), unit("c")]), ["ice/a"]);
+  assert.deepEqual(see([unit("a", "made", "v2"), unit("b"), unit("c")]), [], "put back: it has its result");
+  let n = 0;
+  assert.equal(see([unit("a", "made", "x"), unit("b"), unit("c")], us => { us[0] = unit("a", "made", "x" + ++n); }).length, 1, "a gate that changes its unit doesn't start itself again");
+  db.steps.maps = { ...db.steps.maps, autoGate: false };
+  assert.deepEqual(see([unit("a", "made", "v9"), unit("b"), unit("c")]), []);
+  db.steps.maps.autoGate = true;
+  assert.deepEqual(see([...Array(11)].map((_, i) => unit("m" + i))), [], "many at once");
 });

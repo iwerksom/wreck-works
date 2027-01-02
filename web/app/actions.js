@@ -1,19 +1,21 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useState } from "react";
+import { Pane } from "./duo";
 import JobLog from "./job-log";
 import Section from "./section";
-import { statusWord } from "../lib/units";
-import { actionTitle, buttonsFor } from "../lib/offers";
+import { actionTitle, buttonsFor, stepsAfter } from "../lib/offers";
 
 // Only an action that asks something needs the form, and it is large.
 const ActionForm = dynamic(() => import("./action-form"), { ssr: false, loading: () => <p className="hint">Opening the form ...</p> });
 
 export const busy = did => Boolean(did) && (did.status === "queued" || did.status === "running");
 
+const How = ({ how }) => (Array.isArray(how) ? <ol>{how.map((t, i) => <li key={i}>{String(t)}</li>)}</ol> : how ? <p>{String(how)}</p> : null);
+
 // What the game can do for a step, or for one unit: a button per action and the
 // form of the one you opened. A step gets a section with what was done before; for
-// a unit that is DoneBefore, so that the page decides where it goes. With `version`,
+// a unit that is the ActionLog, so that the page decides where it goes. With `version`,
 // one that the game kept, it has the actions for that version, and with `place` only
 // those that belong there (see buttonsFor).
 export default function Actions({ step, unit = null, version = null, place = null, did, pictureOf, q, refresh }) {
@@ -59,7 +61,7 @@ export default function Actions({ step, unit = null, version = null, place = nul
         <details key={a.id} className="how">
           <summary>How &quot;{actionTitle(a)}&quot; works</summary>
           {a.help && <p>{a.help}</p>}
-          {Array.isArray(a.how) ? <ol>{a.how.map((t, i) => <li key={i}>{String(t)}</li>)}</ol> : a.how && <p>{String(a.how)}</p>}
+          <How how={a.how} />
         </details>
       ))}
       {err && <div className="uniterr" role="alert">{err}</div>}
@@ -76,13 +78,19 @@ export default function Actions({ step, unit = null, version = null, place = nul
   );
 }
 
-// What the game was asked to do with a unit. Folded, unless it is at work or went wrong.
-export function DoneBefore({ step, unit, did, q }) {
+// What the game was asked to do with a unit, under a heading of its own, so that it
+// isn't taken for the gate's runs. What is left to do belongs to the last action.
+export function ActionLog({ step, unit, did, q }) {
   if (!did) return null;
+  const after = stepsAfter(step, unit, did);
   return (
-    <details className="donebefore" open={busy(did) || did.status === "failed" || did.status === "norun"}>
-      <summary>Last action <span className={"status " + did.status}>{statusWord(did.status)}</span></summary>
-      <JobLog id={did.jobId} status={did.status} step={step.id} unit={unit.id} kind="action" q={q} />
-    </details>
+    <Pane title="Action log" help={[
+      ["The log", "What you had the game do with this one, such as a repair, the newest first. Pick an earlier action to read about it. Whether the result is good is for its gate to say."],
+      ["What the command wrote", "The command that the button started, and its answer. It opens by itself when something went wrong."],
+      after && ["What is left to do", "What the game asks you to do yourself after the last action. The board can't see whether you did it, so it goes away after a day."],
+    ]}>
+      <JobLog id={did.jobId} status={did.status} step={step.id} unit={unit.id} kind="action" q={q} folded
+        after={after && <div className="after"><h4>What is left to do</h4><How how={after.how} /></div>} />
+    </Pane>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import Actions, { DoneBefore } from "./actions";
+import Actions, { ActionLog } from "./actions";
 import AgentNews from "./agent-news";
 import Accept from "./accept";
 import Compare from "./compare";
@@ -45,6 +45,17 @@ export default function Units({ step, list, first, project, projectName, q, refr
     refresh();
   }
 
+  async function switchAuto(on) {
+    setErr(null);
+    try {
+      const r = await fetch(`/api/steps/${encodeURIComponent(step.id)}${q}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ autoGate: on }) });
+      if (!r.ok) setErr((await r.json().catch(() => ({}))).error || r.statusText);
+    } catch (e) {
+      setErr(e.message);
+    }
+    refresh();
+  }
+
   // Opening a step reads its units again, so the board never shows last week's.
   // The step is the key of this component, so this runs once per opening.
   useEffect(() => { send({ kind: "units" }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -74,10 +85,12 @@ export default function Units({ step, list, first, project, projectName, q, refr
   const shownStatus = !unit ? null : !inGame || isGame ? now.status : judged ? judged.status : "todo";
   const many = versions.length > 1;
   // "What to do" is for what is in the game, unless a new version waits: then the comparison is the next step.
-  const toFix = isGame && ["failed", "norun"].includes(now.status) && !(other && other.kind === "next");
+  const toFix = Boolean(unit) && isGame && ["failed", "norun"].includes(now.status) && !(other && other.kind === "next");
   // For a failed one, everything that helps is there: what the game says about it, and what mends it.
   const fixThere = toFix && now.status === "failed";
-  const mends = fixThere && buttonsFor(step, { unit, place: "fix" }).length > 0;
+  // What mends it has its place there too, also before the gate has judged it, or when you want it better than passed.
+  const mends = Boolean(unit) && isGame && !(other && other.kind === "next") && buttonsFor(step, { unit, place: "fix" }).length > 0;
+  const inFix = fixThere || mends;    // the unit's message is there too, with the button it is about
 
   const groups = new Map();
   for (const u of list.units) {
@@ -109,6 +122,7 @@ export default function Units({ step, list, first, project, projectName, q, refr
         help={[
           due > 0 && ["RUN GATE ON NEW OR CHANGED", "Checks only those without a valid result: never checked, changed since, or the gate could not run. RUN GATE at the top of the page checks everything that is made."],
           acceptable.length > 0 && ["ACCEPT KNOWN ISSUES", "Opens a list of everything that failed. You choose what is good enough and say why. Nothing is accepted until you confirm, and accepted ones count as passed until the file changes."],
+          step.gate.unit_cmd && ["Run the gate by itself", "When something changed, such as after a repair, or when you put a version back that was never checked, its gate starts without a click. When more than ten changed at once, use the button. It is a setting for this step."],
           ["REFRESH LIST", "Asks the game again what exists. It happens by itself when you open this page, so you need it only after adding or replacing files. It checks nothing."],
         ]}>
         <div className="btnrow">
@@ -116,6 +130,7 @@ export default function Units({ step, list, first, project, projectName, q, refr
           {acceptable.length > 0 && <button className="btn purple" onClick={() => setAccepting(acceptable)}>ACCEPT KNOWN ISSUES ({acceptable.length}) ...</button>}
           <button className="btn ghost" onClick={() => send({ kind: "units" })}>REFRESH LIST</button>
         </div>
+      {step.gate.unit_cmd && <label className="check"><input type="checkbox" checked={list.autoGate} onChange={e => switchAuto(e.target.checked)} />Run the gate by itself when something changed</label>}
       {accepting && <Accept units={accepting} states={list.states} chosen={accepting.map(u => u.id)} onClose={() => setAccepting(null)} onAccept={accept} />}
       {(err || list.error) && <div className="uniterr">{err || `The list below is not current: ${list.error}`}</div>}
       {!list.units.length && !list.error && <p className="hint">{list.readAt ? "The game lists no units." : "Waiting for the worker to read the units ..."}</p>}
@@ -151,11 +166,12 @@ export default function Units({ step, list, first, project, projectName, q, refr
           <div className="unitbody">
             <AgentNews agent={now.agent} step={step} unit={unit} q={q} refresh={refresh} />
             <Duo>
-              <Pane title={unit.title || unit.id} status={{ is: shownStatus, word: statusWord(shownStatus) }} note={fixThere && unit.message ? null : isGame || !inGame ? unit.message || (shown && shown.note) : shown.note}
+              <div className="side">
+              <Pane title={unit.title || unit.id} status={{ is: shownStatus, word: statusWord(shownStatus) }} note={inFix && unit.message ? null : isGame || !inGame ? unit.message || (shown && shown.note) : shown.note}
                 actions={
                   <div className="unitactions">
                     {other && <div className="btnrow"><button className="btn purple" title="See both side by side" onClick={() => setComparing(unit.id)}>{other.kind === "next" ? "COMPARE AND CHOOSE ..." : "COMPARE WITH THE GAME ..."}</button></div>}
-                    {!(other && other.kind === "next") && <Actions key={unit.id + kept} {...actions} version={kept} place={fixThere ? "view" : null} />}
+                    {!(other && other.kind === "next") && <Actions key={unit.id + kept} {...actions} version={kept} place={inFix ? "view" : null} />}
                   </div>
                 }>
                 {many && (
@@ -167,9 +183,10 @@ export default function Units({ step, list, first, project, projectName, q, refr
                 )}
                 {!many && shown && shown.at && <p className="note">{shown.title} since {when(shown.at)}</p>}
                 {shown && shown.view && <Player key={unit.id + shown.version} view={shown.view} title={shown.title} src={shown.src} hold={wide} />}
-                <DoneBefore key={"did" + unit.id} step={step} unit={unit} did={now.action} q={q} />
               </Pane>
-              <div className={"gateside" + (toFix ? " tofix" : "")}>
+              <ActionLog key={"did" + unit.id} step={step} unit={unit} did={now.action} q={q} />
+              </div>
+              <div className={"side gateside" + (toFix || mends ? " tofix" : "")}>
               {shown && step.gate.unit_cmd && (
                 <Pane title="Its gate" help={[
                   ["The gate", `Checks this one by the step's rules: ${step.gate.criteria}`],
@@ -187,7 +204,7 @@ export default function Units({ step, list, first, project, projectName, q, refr
                     none={many ? "The gate has not judged this version." : undefined} />
                 </Pane>
               )}
-              {toFix && <FixUnit key={"fix" + unit.id + shown.version} step={step} unit={unit} state={now} project={project} projectName={projectName} q={q} message={fixThere ? unit.message : ""}
+              {(toFix || mends) && <FixUnit key={"fix" + unit.id + shown.version} step={step} unit={unit} state={now} project={project} projectName={projectName} q={q} message={inFix ? unit.message : ""} ask={toFix}
                 fix={mends ? <Actions {...actions} place="fix" /> : null} lacks={!fixThere || mends ? null : buttonsFor(step, { unit }).length ? "unmarked" : "none"} />}
               </div>
             </Duo>
