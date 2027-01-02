@@ -62,6 +62,13 @@ export const moreThanShown = check => Math.max(0, (check.count || 0) - check.det
 
 const TAIL = 60;    // lines of console in the task, when the output named no check
 
+// A gate measures, and doesn't know what matters. Accepting is only mentioned for
+// a fault that the step lets a person accept.
+const lookFirst = (step, faults) => [
+  "First look at the work itself, not only at the gate's answer. Tell me in one or two sentences what is wrong, and whether it matters in the game.",
+  step.gate.accept && faults.length > 0 && "If it is good enough, change nothing, and suggest that I accept it, with a reason. Never accept it yourself.",
+].filter(Boolean).join(" ");
+
 // The task, to paste into an agent that knows nothing about this board. With
 // `unit` it is about that one, with its `faults` and what the person added.
 export function agentPrompt({ job, step, projectName, report, board = null, unit = null, faults = [], words = "" }) {
@@ -82,8 +89,9 @@ export function agentPrompt({ job, step, projectName, report, board = null, unit
       fixFor(step, c) && `What to do: ${fixFor(step, c)}`,
     ].filter(Boolean).join("\n")) : [tail.length ? `The end of the console output:\n${tail.join("\n")}` : "It printed nothing."]),
     faults.map(f => fixFor(step, { name: f.rule }) && `What to do about ${f.rule}: ${fixFor(step, { name: f.rule })}`).filter(Boolean).join("\n"),
+    !norun && lookFirst(step, faults),
     [
-      "Run the command first: the files may have changed since this result.",
+      "Run the command before you change anything: the files may be newer than this result.",
       "Fix the cause, not the gate: don't loosen a check, and don't accept a fault on my behalf.",
       "If something can be fixed in more than one way and the choice changes the game, ask me.",
       unit && "If it can't be repaired and has to be made again, say so. Ask me before anything that costs money or credits, and show me what you would ask for.",
@@ -106,6 +114,7 @@ export function actionPrompt({ job, step, unit, faults = [], words = "", project
     [`Project folder: ${job.cwd}`, `Step in pipeline.json: ${step.id}`, `Unit: ${unit.id}, with labels ${JSON.stringify(unit.labels || {})}`, `The gate's command: ${job.cmd}`, `The command that lists the units: ${step.units}`].join("\n"),
     [`What the gate found:`, ...found, unit.message].filter(Boolean).join("\n"),
     words.trim() && `What I want you to know: ${words.trim()}`,
+    lookFirst(step, faults),
     step.manual_recipe && `How the step is done: ${step.manual_recipe}`,
     has.length ? `The step has these actions already:\n${has.join("\n")}\nThis unit offers ${(unit.actions || []).length ? unit.actions.join(", ") : "none of them"}. If one of them mends this, find out why it isn't offered here or marked with "place": "fix", and mend that instead of adding another.` : "The step has no actions yet.",
     [

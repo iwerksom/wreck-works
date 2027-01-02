@@ -86,3 +86,17 @@ test("the prompt to add an action names the unit, the fault and the actions ther
   assert.ok(!text.includes("- back"));
   assert.ok(ask({ step: { ...s, actions: undefined } }).includes("no actions yet"));
 });
+
+test("both prompts ask to look first, and mention accepting only where a person can", () => {
+  const unit = { id: "lee/walk", labels: {} };
+  const j = job("FAIL lee/walk\n  still: at most 1.4\n");
+  const ask = (gate, faults, more = {}) => [agentPrompt, actionPrompt].map(prompt =>
+    prompt({ job: { ...j, ...more }, step: { ...step, gate: { ...step.gate, ...gate } }, unit, faults, projectName: "G", report: readReport(j.log) }));
+  const fault = [{ rule: "still", what: "at most 1.4" }];
+  for (const text of ask({ accept: { rules: ["still"] } }, fault)) assert.match(text, /First look at the work itself.*suggest that I accept it.*Never accept it yourself/);
+  for (const text of [...ask({}, fault), ...ask({ accept: { rules: ["hole"] } }, [])]) {
+    assert.match(text, /First look at the work itself/);
+    assert.doesNotMatch(text, /suggest that I accept/);
+  }
+  assert.doesNotMatch(ask({}, [], { status: "norun" })[0], /First look/, "nothing was judged");
+});
