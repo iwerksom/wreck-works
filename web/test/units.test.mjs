@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { faultsIn, fillCommand, parseUnits, stepStatus, unitStates, verdict } from "../lib/units.js";
+import { shownAs, stepShownAs, faultsIn, fillCommand, parseUnits, stepStatus, unitStates, verdict } from "../lib/units.js";
 import { autoGate, claimJob, finishJob, queueAccept, queueStepGate, queueUnitGates, queueUnitList, resetStep, runsOf, signOff } from "../lib/jobs.js";
 
 // Levels, not clips: nothing here may depend on what a unit is.
@@ -226,4 +226,17 @@ test("the gate runs by itself for what changed, and only then", () => {
   assert.deepEqual(see([unit("a", "made", "v9"), unit("b"), unit("c")]), []);
   db.steps.maps.autoGate = true;
   assert.deepEqual(see([...Array(11)].map((_, i) => unit("m" + i))), [], "many at once");
+});
+
+test("the lists show that the game is at work, not the result from before", () => {
+  const act = status => ({ status });
+  assert.equal(shownAs({ status: "failed", action: act("running") }), "running");
+  assert.equal(shownAs({ status: "missing", action: act("queued") }), "queued");
+  assert.equal(shownAs({ status: "running", action: act("queued") }), "running");
+  assert.equal(shownAs({ status: "failed", action: act("done") }), "failed");
+  assert.equal(shownAs({ status: "failed", action: null }), "failed");
+  assert.equal(stepShownAs("failed", null, { a: { status: "passed", action: act("queued") }, b: { status: "failed", action: act("running") } }), "running");
+  assert.equal(stepShownAs("failed", null, { a: { status: "failed", action: act("done") } }), "failed");
+  assert.equal(stepShownAs("passed", act("running")), "running");
+  assert.equal(stepShownAs("blocked", null), "blocked");
 });

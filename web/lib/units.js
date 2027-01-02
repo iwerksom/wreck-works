@@ -39,6 +39,16 @@ export const isDue = status => ["todo", "outdated", "norun"].includes(status);
 export const hasUnits = step => Boolean(step.units);
 export const isActive = job => ACTIVE.has(job.status);
 
+// What the lists show for a unit: while the game is at work on it, that, and not the
+// result it had before. Only for the eye: what counts is still its status.
+export const shownAs = ({ status, action }) => (action && isActive(action) && status !== "running" ? action.status : status);
+
+// The same for a step, which also is at work when one of its units is.
+export function stepShownAs(status, action, states = {}) {
+  const all = [{ status, action }, ...Object.values(states).map(u => ({ status, action: u.action }))].map(shownAs);
+  return ["running", "queued"].find(s => all.includes(s)) || status;
+}
+
 // The command's output -> { units, unmatched }. Throws with a reason the
 // operator can act on: a half-understood list would show wrong statuses.
 export function parseUnits(text) {

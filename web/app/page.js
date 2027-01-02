@@ -12,7 +12,7 @@ import SignOff from "./sign-off";
 import Waiting from "./waiting";
 import { costNote, costText } from "../lib/cost";
 import { when } from "../lib/versions";
-import { statusWord } from "../lib/units";
+import { statusWord, stepShownAs } from "../lib/units";
 
 const SETTINGS = "#settings";    // in place of a step's id
 
@@ -184,6 +184,9 @@ export default function Factory() {
     return s.status;
   }
 
+  // For the eye only: what comes next and what needs attention go by effStatus.
+  const seenStatus = id => stepShownAs(effStatus(id), status[id].action, units[id] && units[id].states);
+
   const done = pipeline.steps.filter(s => status[s.id].status === "passed").length;
   // What to do next: the first step in pipeline order that is unblocked and not
   // already finished. Pipeline order is dependency order, so the first match is
@@ -256,7 +259,7 @@ export default function Factory() {
             <div className="phase" key={ph}>
               <h2>{ph}</h2>
               {pipeline.steps.filter(s => s.phase === ph).map(s => {
-                const es = effStatus(s.id);
+                const es = seenStatus(s.id);
                 const n = units[s.id] && units[s.id].readAt ? countUnits(units[s.id]) : null;
                 return (
                   <button className={"railstep" + (sel === s.id ? " sel" : "")} aria-current={sel === s.id} key={s.id} onClick={() => open(s.id)}>
@@ -281,7 +284,7 @@ export default function Factory() {
                 <div className="titles">
                   <h2>{step.name}</h2>
                   <p>
-                    <span className={"status " + effStatus(step.id)}>{stepWord(effStatus(step.id))}</span>
+                    <span className={"status " + seenStatus(step.id)}>{stepWord(seenStatus(step.id))}</span>
                     {st.changed ? " · " + whyOld(st.changed) : ""}
                     {st.signed ? ` · ${st.signed.passed ? "signed off" : "turned down"} by ${st.signed.by}, ${when(Date.parse(st.signed.at))}` : ""}
                     {st.note ? " · " + st.note : ""}

@@ -173,7 +173,7 @@ export function signOff(db, project, step, { passed, by = null, note, briefVersi
     kind: "review", cmd: null, status: passed ? "done" : "failed", log: note, claimed: now, finished: now, ...(by ? { by } : {}),
   });
   db.steps[step.id] = { ...db.steps[step.id], status: passed ? "passed" : "failed", note, briefVersion, lastJobId: job.id, signed,
-    inputs: lookAtInputs(project.root, step.inputs), remade: Boolean(activeAction(db, step.id)) };
+    inputs: lookAtInputs(project.root, step.inputs, { fresh: true }), remade: Boolean(activeAction(db, step.id)) };
   return job;
 }
 
@@ -282,10 +282,10 @@ export function claimJob(db, project, { lane = null, services, gpu, now = Date.n
         continue;
       }
       job.version = unit.version;
-      job.gateLooks = gateLooks(project.root, job.gateFiles);
+      job.gateLooks = gateLooks(project.root, job.gateFiles, { fresh: true });
       if (job.gateLooks) db.gateNow = { ...db.gateNow, [job.stepId]: job.gateLooks };
     } else if (job.kind !== "units") {
-      job.seen = lookAtInputs(project.root, job.inputs);
+      job.seen = lookAtInputs(project.root, job.inputs, { fresh: true });
       db.steps[job.stepId] = { ...db.steps[job.stepId], status: "running", remade: false };
     }
     job.status = "running";
@@ -333,7 +333,7 @@ export function finishJob(db, job, { status, exitCode = null, output = "" }) {
     return;
   }
   const st = db.steps[job.stepId] || {};
-  if (job.kind === "gate") Object.assign(st, { status: result, inputs: job.seen, settled: lookAtInputs(job.cwd, job.inputs) });     // settled: see rerun.js
+  if (job.kind === "gate") Object.assign(st, { status: result, inputs: job.seen, settled: lookAtInputs(job.cwd, job.inputs, { fresh: true }) });     // settled: see rerun.js
   else st.status = status === "done" ? "review" : "failed";
   db.steps[job.stepId] = st;
 }
