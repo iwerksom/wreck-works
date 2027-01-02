@@ -358,7 +358,7 @@ A game that keeps the versions it had lists them, newest first, without the one 
 ### When a unit changed
 
 When the list shows that a unit is new or has another `version`, the board runs its `gate.unit_cmd` by itself. So a gate should be safe to run
-at any time: quick, without changing the game, and without costing money. A person can switch it off on the step. It doesn't start the first
+at any time: quick, without changing the game, and without costing money. A person can switch it off for a step, under SETTINGS. It doesn't start the first
 time a list is read, for a version that has its result already, or when more than ten units changed at once.
 
 ### Picking frames

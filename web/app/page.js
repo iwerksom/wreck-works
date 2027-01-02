@@ -7,7 +7,10 @@ import Units, { countUnits } from "./units";
 import JobLog from "./job-log";
 import Brief, { Past } from "./brief";
 import Section, { useHelp } from "./section";
+import Settings from "./settings";
 import { statusWord } from "../lib/units";
+
+const SETTINGS = "#settings";    // in place of a step's id
 
 // A step is a whole piece of work; "not judged" is a word for one unit.
 const stepWord = s => (s === "todo" ? "not started" : statusWord(s));
@@ -221,6 +224,7 @@ export default function Factory() {
           {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
         <button className="newbtn" onClick={() => setShowNew(true)}>+ NEW GAME</button>
+        <button className="newbtn" aria-current={sel === SETTINGS} onClick={() => open(SETTINGS)}>SETTINGS</button>
         <span className="sub">{pipeline.steps.length} steps · pipeline v{pipeline.version}{data.project ? " · " + data.project.root : ""}</span>
         <span className="spacer" />
         <span className={"workerdot " + (link === "ok" && workerAlive ? "on" : "off")}>
@@ -231,7 +235,7 @@ export default function Factory() {
       </div>
       <div className="wrap">
         <nav className="rail" aria-label="Steps">
-          <button className={"railstep" + (step ? "" : " sel")} aria-current={!step} onClick={() => open(null)}>
+          <button className={"railstep" + (step || sel === SETTINGS ? "" : " sel")} aria-current={!step && sel !== SETTINGS} onClick={() => open(null)}>
             <span className="name">Overview</span>
             <span className="word">{done} of {pipeline.steps.length} passed</span>
           </button>
@@ -313,6 +317,8 @@ export default function Factory() {
               )}
               {st.brief && st.brief.past && <Past name={st.brief.past.name || "Earlier"} step={step.id} q={q} />}
             </>
+          ) : sel === SETTINGS ? (
+            <Settings name={data.project.name} steps={pipeline.steps} units={units} q={q} refresh={refresh} />
           ) : (
             <>
               <header className="workhead"><div className="titles">

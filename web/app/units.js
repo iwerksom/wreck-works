@@ -45,17 +45,6 @@ export default function Units({ step, list, first, project, projectName, q, refr
     refresh();
   }
 
-  async function switchAuto(on) {
-    setErr(null);
-    try {
-      const r = await fetch(`/api/steps/${encodeURIComponent(step.id)}${q}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ autoGate: on }) });
-      if (!r.ok) setErr((await r.json().catch(() => ({}))).error || r.statusText);
-    } catch (e) {
-      setErr(e.message);
-    }
-    refresh();
-  }
-
   // Opening a step reads its units again, so the board never shows last week's.
   // The step is the key of this component, so this runs once per opening.
   useEffect(() => { send({ kind: "units" }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -122,7 +111,6 @@ export default function Units({ step, list, first, project, projectName, q, refr
         help={[
           due > 0 && ["RUN GATE ON NEW OR CHANGED", "Checks only those without a valid result: never checked, changed since, or the gate could not run. RUN GATE at the top of the page checks everything that is made."],
           acceptable.length > 0 && ["ACCEPT KNOWN ISSUES", "Opens a list of everything that failed. You choose what is good enough and say why. Nothing is accepted until you confirm, and accepted ones count as passed until the file changes."],
-          step.gate.unit_cmd && ["Run the gate by itself", "When something changed, such as after a repair, or when you put a version back that was never checked, its gate starts without a click. When more than ten changed at once, use the button. It is a setting for this step."],
           ["REFRESH LIST", "Asks the game again what exists. It happens by itself when you open this page, so you need it only after adding or replacing files. It checks nothing."],
         ]}>
         <div className="btnrow">
@@ -130,7 +118,6 @@ export default function Units({ step, list, first, project, projectName, q, refr
           {acceptable.length > 0 && <button className="btn purple" onClick={() => setAccepting(acceptable)}>ACCEPT KNOWN ISSUES ({acceptable.length}) ...</button>}
           <button className="btn ghost" onClick={() => send({ kind: "units" })}>REFRESH LIST</button>
         </div>
-      {step.gate.unit_cmd && <label className="check"><input type="checkbox" checked={list.autoGate} onChange={e => switchAuto(e.target.checked)} />Run the gate by itself when something changed</label>}
       {accepting && <Accept units={accepting} states={list.states} chosen={accepting.map(u => u.id)} onClose={() => setAccepting(null)} onAccept={accept} />}
       {(err || list.error) && <div className="uniterr">{err || `The list below is not current: ${list.error}`}</div>}
       {!list.units.length && !list.error && <p className="hint">{list.readAt ? "The game lists no units." : "Waiting for the worker to read the units ..."}</p>}
@@ -190,7 +177,7 @@ export default function Units({ step, list, first, project, projectName, q, refr
               {shown && step.gate.unit_cmd && (
                 <Pane title="Its gate" help={[
                   ["The gate", `Checks this one by the step's rules: ${step.gate.criteria}`],
-                  isGame && EXISTS(now.status) && ["RUN GATE ON THIS ONE", "Checks it again, for example after you replaced its file."],
+                  isGame && EXISTS(now.status) && ["RUN GATE ON THIS ONE", list.autoGate ? "Checks it again. When it changed, its gate runs by itself; you can turn that off under SETTINGS." : "Checks it again, for example after you replaced its file."],
                   isGame && acceptable.includes(unit) && ["ACCEPT ONLY THIS ONE", "For a fault you can live with. You give your name and a reason, and it counts as passed until the file changes."],
                   ["Last run", "What the gate said, word for word. Below it are the earlier runs: pick one to read it."],
                 ]} note={isGame ? null : `for the ${shown.kind === "next" ? "new" : "earlier"} version you picked`} actions={isGame && EXISTS(now.status) && (

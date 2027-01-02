@@ -159,6 +159,7 @@ option { background: #fff; color: #000; }
   border: 1px solid rgba(185, 138, 255, 0.4); border-radius: 4px;
   font-family: var(--mono); font-size: 10px; letter-spacing: 1px; padding: 4px 9px;
 }
+.top .newbtn[aria-current="true"] { border-color: var(--purple); color: var(--purple); }
 .top .newbtn:hover { background: rgba(110, 70, 170, 0.4); }
 
 .sect.why { border-color: rgba(185, 138, 255, 0.28); background: rgba(80, 50, 130, 0.12); }
@@ -430,7 +431,9 @@ ul.legend li { display: flex; align-items: center; gap: 9px; font-size: 12px; }
 .pickside .stage { height: min(34vh, 320px); }
 .pickrow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; }
 .pickrow label { display: flex; flex-direction: column; gap: 4px; }
-.btnrow + .check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.settings { max-width: 760px; }
+.settings label { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 13.5px; width: fit-content; }
+.settings p { margin-bottom: 8px; }
 .pickrow .check { flex-direction: row; align-items: center; gap: 8px; min-height: 34px; }
 .actionform .pickrow input[type="number"] { width: 78px; }
 .actionform .pickrow select { width: auto; }
