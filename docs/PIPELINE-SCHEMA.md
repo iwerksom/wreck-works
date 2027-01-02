@@ -155,6 +155,31 @@ Running the gate again, or signing off again, clears it. So does putting the old
 **Under `make`, 2 means failed.** `make` exits with 2 whatever its recipe exited with, so a gate that needs to say "could not run" has to
 be called directly. Check the other tools you call too: some use 2 for a real failure.
 
+### What the board reads from the output
+
+On a step without units, the board shows a summary of the gate's last run to the left of its console: what failed, what to do, and
+**COPY PROMPT**, which copies the task for an AI agent. It reads this from the output:
+
+```
+ok   lfs
+FAIL deeds: 3
+  promenade.yarn:16: no deed called 'ep01_asked' in data/deeds
+4550 tracked files checked.
+```
+
+- `ok` or `FAIL` starts the line, then the check's name. A number after a colon is how many faults there are. Text after two spaces is ignored.
+- Indented lines under a `FAIL` are its faults, one a line.
+- Other lines are notes. The last one opens the summary, so end with what was checked.
+- The exit code still decides. Output in another form works too: the summary then points at the console, and the prompt gets its last lines.
+
+`gate.fixes` is optional, and says what to do per check. Without it the summary shows the step's `manual_recipe` and `why`.
+
+```jsonc
+"gate": {
+  "fixes": { "deeds": "Add the deed to data/deeds, or correct its name in the script." }
+}
+```
+
 ## A step that needs a brief
 
 A person can't run a playtest without knowing what it is about. Such a step names a file with that information:

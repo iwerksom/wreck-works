@@ -69,6 +69,8 @@ Then pick a step and:
 
 - **RUN GATE** — enqueues the step's gate; the worker runs it in the *project*
   directory and streams the log back. Green dot = gate passed, blue square = the gate could not run.
+- The last run has a **summary** on the left and the console on the right. When the gate did not pass, **COPY PROMPT** copies the
+  task for your AI agent: see [`docs/PIPELINE-SCHEMA.md`](docs/PIPELINE-SCHEMA.md#what-the-board-reads-from-the-output).
 - **Actions** — what the game itself can do for a step or a unit, such as importing a clip. The game describes them with a command and a
   JSON Schema, and the board draws the buttons and forms: see [`docs/PIPELINE-SCHEMA.md`](docs/PIPELINE-SCHEMA.md#actions). Only the gate
   can mark anything as passed.

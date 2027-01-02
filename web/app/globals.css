@@ -280,6 +280,20 @@ ul.legend li { display: flex; align-items: center; gap: 9px; font-size: 12px; }
 .runlist .what { color: var(--muted); margin-left: auto; }
 .link { background: none; border: 0; padding: 0; margin-left: 12px; color: var(--purple); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
 
+/* a gate's run: what it says on the left, its console on the right */
+.reportsplit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.report { display: flex; flex-direction: column; gap: 12px; overflow-wrap: anywhere; }
+.report h3 { margin: 0; }
+.report .headline { font-size: 15px; font-weight: 600; color: var(--ink); }
+.report h4 { font-size: 13px; margin-bottom: 4px; }
+.report ul { padding-left: 18px; max-height: 46vh; overflow-y: auto; }
+.report li + li { margin-top: 5px; }
+.report p + p { margin-top: 0; }
+.report p b { color: var(--ink); }
+.report .todo { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
+.report .btnrow { align-items: center; }
+.copied { font-size: 13px; color: var(--teal); }
+
 /* what a step needs to know first, such as the coming playtest */
 .missing { border-color: rgba(255, 215, 106, 0.5); }
 .missing h4 { color: var(--gold); font-size: 13px; margin-bottom: 7px; }
@@ -317,7 +331,7 @@ ul.legend li { display: flex; align-items: center; gap: 9px; font-size: 12px; }
 .faults label > span { display: flex; flex-direction: column; gap: 2px; color: var(--muted); }
 .faults b { color: var(--ink); font-weight: 600; }
 .ask { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
-.ask input { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 9px 10px; font: inherit; }
+.ask input, .ask textarea { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 9px 10px; font: inherit; }
 
 /* a unit's sheet, played. Mid-grey, so dark clothes and cut edges both show. */
 .player { width: 100%; display: flex; flex-direction: column; gap: 7px; }
@@ -340,6 +354,7 @@ ul.legend li { display: flex; align-items: center; gap: 9px; font-size: 12px; }
 .marks button.on { background: rgba(255, 215, 106, 0.2); }
 
 @media (max-width: 1100px) {
+  .reportsplit { grid-template-columns: 1fr; }
   .panes { grid-template-columns: 1fr; }
   .unitbody { position: static; max-height: none; order: -1; }
 }

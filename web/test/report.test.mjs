@@ -1,0 +1,57 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { agentPrompt, headline, readReport } from "../lib/report.js";
+
+const REPO = `$ cd /games/margin
+$ python.exe tools/ci/checks.py
+ok   lfs\r
+ok   data\r
+FAIL deeds: 3\r
+  looks.yarn:170: no deed called 'a' in data/deeds\r
+  promenade.yarn:16: no deed called 'b' in data/deeds\r
+4550 tracked files checked.\r
+
+[exit 1]
+`;
+const step = { name: "Repository checks", why: "It breaks.", manual_recipe: "Run git add first.", gate: { criteria: "All ok." } };
+const job = (log, status = "failed", exitCode = 1) => ({ log, status, exitCode, cwd: "/games/margin", cmd: "check" });
+const say = (...a) => { const j = job(...a); return headline(j, readReport(j.log)); };
+
+test("reads checks, faults and notes, without the worker's own lines", () => {
+  const r = readReport(REPO);
+  assert.deepEqual(r.checks.map(c => [c.name, c.ok, c.count, c.details.length]), [["lfs", true, null, 0], ["data", true, null, 0], ["deeds", false, 3, 2]]);
+  assert.deepEqual(r.notes, ["4550 tracked files checked."]);
+  assert.equal(say(REPO), "4550 tracked files checked. 3 failed deeds.");
+});
+
+test("a name can have a colon and spaces, and text in a second column is left out", () => {
+  const r = readReport("ok   made up: wrong size         rejected: size\nFAIL sebastian throw\n       top: cut off\n");
+  assert.deepEqual(r.checks.map(c => c.name), ["made up: wrong size", "sebastian throw"]);
+  assert.deepEqual(r.checks[1].details, ["top: cut off"]);
+});
+
+test("the status decides, not the text", () => {
+  assert.equal(say("ok   a\nok   b\n", "done", 0), "All 2 checks passed.");
+  assert.match(say("ok   a\nTraceback (most recent call last):\n  File x\nValueError: y\n"), /without naming a check/);
+  assert.match(say("ok   a\n", "norun", 2), /could not run/);
+  assert.equal(say("PARSER OK\n", "done", 0), "The gate passed.");
+  assert.equal(say("", "running", null), "The gate is running.");
+});
+
+test("indented lines after a note belong to no check", () => {
+  assert.deepEqual(readReport("FAIL a\nTraceback:\n  File x\n").checks[0].details, []);
+});
+
+test("the prompt holds the task, the faults and what the gate left out", () => {
+  const j = job(REPO);
+  const text = agentPrompt({ job: j, step: { ...step, gate: { ...step.gate, fixes: { deeds: "Add the deed." } } }, projectName: "The Margin", report: readReport(j.log) });
+  for (const part of ['"Repository checks" failed in The Margin', "Project folder: /games/margin", "- looks.yarn:170", "and 1 more", "What to do: Add the deed.", "Run git add first."]) assert.ok(text.includes(part), part);
+  assert.ok(!text.includes("console output"));
+});
+
+test("without a named check the prompt gets the end of the console", () => {
+  const j = job("$ cd /x\nerror CS0103\n[exit 2]\n", "norun", 2);
+  const text = agentPrompt({ job: j, step, projectName: "G", report: readReport(j.log) });
+  assert.match(text, /could not run in G/);
+  assert.match(text, /console output:\nerror CS0103\n/);
+});
