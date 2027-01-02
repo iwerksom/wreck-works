@@ -54,9 +54,11 @@ test("an action puts an earlier pass out of date, also when it fails, and the ga
   assert.equal(status(g), "passed");
 });
 
-test("an action that starts while the gate runs leaves the result out of date", t => {
+test("an action waits for the gate of its step, and then puts the result out of date", t => {
   const g = game(t, { "art/walk.png": "a" });
-  gate(g, 0, () => { act(g); claimJob(g.db, g.project); });
+  gate(g, 0, () => { act(g); assert.equal(claimJob(g.db, g.project), null); });
+  assert.equal(status(g), "passed");
+  one(g);
   assert.equal(status(g), "outdated");
 });
 

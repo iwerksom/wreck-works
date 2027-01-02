@@ -4,10 +4,14 @@ import { useState } from "react";
 import { Pane } from "./duo";
 import JobLog from "./job-log";
 import Section from "./section";
+import { costNote, costText } from "../lib/cost";
 import { actionTitle, buttonsFor, stepsAfter } from "../lib/offers";
 
 // Only an action that asks something needs the form, and it is large.
 const ActionForm = dynamic(() => import("./action-form"), { ssr: false, loading: () => <p className="hint">Opening the form ...</p> });
+
+// What pressing it costs is on the button itself, so nobody finds out afterwards.
+const nameOf = a => actionTitle(a) + (costText(a.cost) ? ` (costs ${costText(a.cost)})` : "");
 
 export const busy = did => Boolean(did) && (did.status === "queued" || did.status === "running");
 
@@ -54,13 +58,14 @@ export default function Actions({ step, unit = null, version = null, place = nul
       <div className="btnrow">
         {now.map(a => (
           <button key={a.id} className={`btn ${place === "fix" ? "main" : "purple"} action`} title={a.help} disabled={busy(did)} aria-expanded={a.input ? open === a.id : undefined}
-            onClick={() => (a.input ? setOpen(open === a.id ? null : a.id) : send(a))}>{actionTitle(a)}{a.input ? " ..." : ""}</button>
+            onClick={() => (a.input ? setOpen(open === a.id ? null : a.id) : send(a))}>{nameOf(a)}{a.input ? " ..." : ""}</button>
         ))}
       </div>
-      {unit && now.filter(a => a.how || (place === "fix" && a.help)).map(a => (
+      {unit && now.filter(a => a.how || costNote(a.cost) || (place === "fix" && a.help)).map(a => (
         <details key={a.id} className="how">
           <summary>How &quot;{actionTitle(a)}&quot; works</summary>
           {a.help && <p>{a.help}</p>}
+          {costNote(a.cost) && <p>{costNote(a.cost)}</p>}
           <How how={a.how} />
         </details>
       ))}

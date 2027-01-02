@@ -55,7 +55,7 @@ export async function POST(req) {
     onFinish: ({ text }) => {
       const file = saveProposal(project, stepId, text);
       update(project, db => {
-        db.steps[stepId] = Object.assign({}, db.steps[stepId], { status: "review", note: "proposal: " + file });
+        db.steps[stepId] = Object.assign({}, db.steps[stepId], { status: "review", note: "proposal: " + file, signed: false, resetAt: Date.now() });
         db.jobs.push({
           id: db.nextJobId++, projectId: project.id, stepId, kind: "llm", cmd: null,
           status: "done", log: "proposal saved to " + file,

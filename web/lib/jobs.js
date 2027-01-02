@@ -3,6 +3,7 @@ import { CHOOSE, prepare } from "./actions.js";
 import { lookAtInputs } from "./inputs.js";
 import { agentOf, forgetAgent } from "./agents.js";
 import { actionTitle, isOffered } from "./offers.js";
+import { demands, missingService } from "./services.js";
 import { fillCommand, hasUnits, isActive, isDue, parseUnits, unitStates, verdict } from "./units.js";
 import { keptVersion } from "./versions.js";
 
@@ -21,7 +22,7 @@ function push(db, project, step, job) {
 }
 
 export function queueStepGate(db, project, step, briefVersion = null) {
-  const job = push(db, project, step, { kind: "gate", cmd: step.gate.cmd, inputs: step.inputs || [] });
+  const job = push(db, project, step, { kind: "gate", cmd: step.gate.cmd, inputs: step.inputs || [], ...demands(step, step.gate) });
   db.steps[step.id] = Object.assign({}, db.steps[step.id], { status: "queued", lastJobId: job.id, briefVersion });
   return job;
 }
@@ -41,7 +42,7 @@ export function queueAction(db, project, step, { actionId, unitId = null, input,
   // The list first, so that claimJob sees whether this can still be done.
   if (unit) queueUnitList(db, project, step);
   const job = push(db, project, step, {
-    kind: "action", actionId, title: actionTitle(action), cmd, input: given,
+    kind: "action", actionId, title: actionTitle(action), cmd, input: given, ...demands(step, action), ...(unit ? { listCmd: step.units } : {}),
     ...(unit ? { unitId, nextSeen: unit.next ? unit.next.version : null, ...(action.for === "version" ? { useVersion: version } : {}), ...(action.for === "file" ? { useFile: file } : {}) } : {}),
   });
   if (hasUnits(step)) queueUnitList(db, project, step);    // what it made, and in which version
@@ -98,7 +99,7 @@ export function queueUnitGates(db, project, step, which) {
   }
   chosen = chosen.filter(u => !["queued", "running"].includes(states[u.id].status));
   // Fill in every command first: one bad label must not leave half a queue.
-  const jobs = chosen.map(u => ({ kind: "gate", unitId: u.id, cmd: fillCommand(step.gate.unit_cmd, u.labels), ...(which.changed ? { auto: true } : {}) }));
+  const jobs = chosen.map(u => ({ kind: "gate", unitId: u.id, cmd: fillCommand(step.gate.unit_cmd, u.labels), listCmd: step.units, ...demands(step, step.gate), ...(which.changed ? { auto: true } : {}) }));
   if (!jobs.length) return [];
   queueUnitList(db, project, step);
   const queued = jobs.map(j => push(db, project, step, j));
@@ -146,7 +147,7 @@ export function queueAccept(db, project, step, { unitIds, by, why }) {
     if (!faults.length) throw new Error(`"${id}" has no fault that can be accepted`);
     // One command per rule. Each judges the unit too, and the last one is the result.
     const cmd = faults.map(f => fillCommand(accept.cmd, { ...unit.labels, rule: f.rule }, text)).join("; ");
-    return { kind: "gate", unitId: id, cmd, accepted: { ...text, rules: faults.map(f => f.rule) }, faultsSeenIn: unit.version };
+    return { kind: "gate", unitId: id, cmd, listCmd: step.units, ...demands(step, step.gate), accepted: { ...text, rules: faults.map(f => f.rule) }, faultsSeenIn: unit.version };
   });
   if (!jobs.length) throw new Error("choose what to accept");
   queueUnitList(db, project, step);
@@ -156,13 +157,13 @@ export function queueAccept(db, project, step, { unitIds, by, why }) {
 }
 
 // A person's verdict on a step, kept with the runs so the history has it.
-export function signOff(db, project, step, { passed, note, briefVersion = null }) {
+export function signOff(db, project, step, { passed, by = null, note, briefVersion = null, signed = false }) {
   if (passed && activeAction(db, step.id)) throw new Error("the game is still at work on this step; wait for it, then look again");
   const now = Date.now();
   const job = push(db, project, step, {
-    kind: "review", cmd: null, status: passed ? "done" : "failed", log: note, claimed: now, finished: now,
+    kind: "review", cmd: null, status: passed ? "done" : "failed", log: note, claimed: now, finished: now, ...(by ? { by } : {}),
   });
-  db.steps[step.id] = { ...db.steps[step.id], status: passed ? "passed" : "failed", note, briefVersion, lastJobId: job.id,
+  db.steps[step.id] = { ...db.steps[step.id], status: passed ? "passed" : "failed", note, briefVersion, lastJobId: job.id, signed,
     inputs: lookAtInputs(project.root, step.inputs), remade: Boolean(activeAction(db, step.id)) };
   return job;
 }
@@ -172,16 +173,85 @@ export function signOff(db, project, step, { passed, note, briefVersion = null }
 export function runsOf(db, stepId, unitId = null, kind = null) {
   return db.jobs
     .filter(j => j.stepId === stepId && (kind === "action" ? j.kind === "action" : !["units", "action"].includes(j.kind)) && (j.unitId || null) === unitId)
-    .map(({ log, cwd, cmd, inputs, seen, ...run }) => run)
+    .map(({ log, cwd, cmd, inputs, seen, listCmd, ...run }) => run)
     .reverse();
 }
 
-// The oldest queued job, marked as running. A unit's gate takes the unit's
-// version now, from the list that was read just before it. A step's gate takes
+// A worker says every few seconds that it is still at a job. One that fell silent
+// has stopped, so it may not hold up the others for ever.
+const SILENT_MS = 60000;
+const isAtWork = (job, now) => job.status === "running" && now - Math.max(job.alive || 0, job.claimed || 0) < SILENT_MS;
+
+// What is using the graphics card, or null. There is one card for all the games.
+export function gpuUser(projects, now = Date.now()) {
+  for (const { project, db } of projects) {
+    const job = db.jobs.find(j => j.gpu && isAtWork(j, now));
+    if (job) return `${job.title || "a gate"} in ${project.name || project.id}`;
+  }
+  return null;
+}
+
+// Whether a job has to wait for something outside the queue: a service that is off
+// or the graphics card. It then lets the others pass, and goes on by itself.
+function holdUp(job, project, { services = {}, gpu = null, now }) {
+  const missing = missingService(project, services, job.needs, now);
+  if (missing) return missing;
+  return job.gpu && gpu ? { waitingFor: { service: "gpu", name: "the graphics card", help: `In use by ${gpu}.` } } : null;
+}
+
+const readListAgain = (db, project, job, judged = null) =>
+  push(db, project, { id: job.stepId }, { kind: "units", cmd: job.listCmd, ...(judged ? { judged } : {}) });
+const nextList = (db, job, after = 0) => db.jobs.some(j => j.stepId === job.stepId && j.kind === "units" && j.status === "queued" && j.id > after);
+
+// The oldest queued job that can start, marked as running. A unit's gate takes the
+// unit's version now, from the list that was read just before it. A step's gate takes
 // what the inputs look like now, so one that changes meanwhile shows afterwards.
-export function claimJob(db, project) {
-  for (const job of db.jobs) {
-    if (job.status !== "queued") continue;
+//
+// The jobs of one step keep their order. `lane` is what a worker asks for: "gpu" for
+// jobs that use the graphics card, "rest" for the others, or nothing for both. What
+// comes back may also be the check of a service, which is not in the queue.
+export function claimJob(db, project, { lane = null, services, gpu, now = Date.now() } = {}) {
+  const held = new Set(db.jobs.filter(j => isAtWork(j, now)).map(j => j.stepId));    // steps whose turn is taken
+  for (const job of [...db.jobs]) {
+    if (job.status !== "queued" || held.has(job.stepId)) continue;
+    let wait;
+    try {
+      wait = holdUp(job, project, { services, gpu, now });
+    } catch (e) {
+      job.log = `${e.message}\n`;
+      if (job.kind === "gate" && job.unitId) job.version = (((db.units || {})[job.stepId] || { units: [] }).units.find(u => u.id === job.unitId) || {}).version;
+      finishJob(db, job, { status: "failed", exitCode: 2 });
+      continue;
+    }
+    if (wait && wait.check) return wait.check;
+    if (wait && wait.waitingFor) {
+      job.waitingFor = { ...wait.waitingFor, since: job.waitingFor ? job.waitingFor.since : now };
+      continue;
+    }
+    if (wait) {     // the check is out
+      if (!job.waitingFor) held.add(job.stepId);
+      continue;
+    }
+    // Not for this worker to start. But what it waits for is looked at above, because the
+    // other one may be at a long job.
+    if (lane && (lane === "gpu") !== Boolean(job.gpu)) {
+      if (!job.waitingFor && !job.listAfter) held.add(job.stepId);
+      continue;
+    }
+    if (job.waitingFor) {
+      // Others passed it meanwhile, so what the list said then may be wrong now.
+      delete job.waitingFor;
+      if (job.listCmd) job.listAfter = now;
+    }
+    if (job.listAfter) {
+      const list = (db.units || {})[job.stepId];
+      if (!list || !(list.readAt > job.listAfter)) {
+        if (!nextList(db, job)) readListAgain(db, project, job);
+        continue;
+      }
+      delete job.listAfter;
+      if (!nextList(db, job, job.id)) readListAgain(db, project, job, job.auto ? [job.unitId] : null);
+    }
     if (job.kind === "action") {
       const problem = job.unitId ? actionProblem(db, job) : null;
       if (problem) {
@@ -189,7 +259,7 @@ export function claimJob(db, project) {
         continue;
       }
       // From here on the work may differ from what the gate judged. A unit's version shows that by itself.
-      if (!job.unitId) db.steps[job.stepId] = { ...db.steps[job.stepId], remade: true };
+      if (!job.unitId) db.steps[job.stepId] = { ...db.steps[job.stepId], remade: true, remadeAt: now };
     } else if (job.unitId) {
       const list = (db.units || {})[job.stepId];
       const unit = list && list.units.find(u => u.id === job.unitId);
@@ -255,6 +325,22 @@ export function finishJob(db, job, { status, exitCode = null, output = "" }) {
   if (job.kind === "gate") Object.assign(st, { status: result, inputs: job.seen });
   else st.status = status === "done" ? "review" : "failed";
   db.steps[job.stepId] = st;
+}
+
+// What a step's queued jobs wait for, outside the queue, or null.
+export function waitingOf(db, stepId) {
+  const jobs = db.jobs.filter(j => j.stepId === stepId && j.status === "queued" && j.waitingFor);
+  return jobs.length ? { ...jobs[0].waitingFor, jobs: jobs.length } : null;
+}
+
+// A person no longer wants to wait. What hasn't started is dropped, and nothing else changes.
+export function stopWaiting(db, stepId) {
+  for (const job of db.jobs) {
+    if (job.stepId !== stepId || job.status !== "queued" || !job.waitingFor) continue;
+    Object.assign(job, { status: "cancelled", finished: Date.now(), log: `It waited for ${job.waitingFor.name}, and someone stopped the wait. Nothing was done.\n` });
+    delete job.waitingFor;
+    if (job.kind === "gate" && !job.unitId) db.steps[stepId] = { ...db.steps[stepId], status: "todo" };
+  }
 }
 
 // RESET: forget the results, and drop jobs that a stopped worker left behind.

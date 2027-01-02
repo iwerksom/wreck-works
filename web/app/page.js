@@ -8,6 +8,10 @@ import JobLog from "./job-log";
 import Brief, { Past } from "./brief";
 import Section, { useHelp } from "./section";
 import Settings from "./settings";
+import SignOff from "./sign-off";
+import Waiting from "./waiting";
+import { costNote, costText } from "../lib/cost";
+import { when } from "../lib/versions";
 import { statusWord } from "../lib/units";
 
 const SETTINGS = "#settings";    // in place of a step's id
@@ -31,6 +35,7 @@ export default function Factory() {
   const [link, setLink] = useState("ok");   // panel reachable? "ok" | "down"
   const [booted, setBooted] = useState(false); // has /api/projects answered once?
   const [showNew, setShowNew] = useState(false);
+  const [signing, setSigning] = useState(null);     // "review_pass" or "review_fail", while the form is open
   const [configErr, setConfigErr] = useState(null); // projects.json exists but is unusable
   const streamRef = useRef(null);
 
@@ -101,7 +106,7 @@ export default function Factory() {
     ["Done by", "Who does the work on this step. It decides which recipe is shown, and starts nothing."],
     helpStep.gate.kind !== "review" && ["RUN GATE", many ? "Checks everything that is made, one after the other. It changes nothing in the game." : "Checks the work with the command under Gate. It changes nothing in the game."],
     helpStep.llm_recipe && ["RUN LLM STEP", "Lets Claude write a proposal from the recipe. It is saved for you to read, and not put in the game. Shown when the step is done by LLM."],
-    helpStep.gate.kind === "review" && ["SIGN OFF: PASS", "You looked at it and it is good. The board asks for a note, and steps that wait for this one can go on."],
+    helpStep.gate.kind === "review" && ["SIGN OFF: PASS", "You looked at it and it is good. The board asks for your name and what you checked, and steps that wait for this one can go on. It counts until one of the files changes."],
     helpStep.gate.kind === "review" && ["SIGN OFF: FAIL", "You looked at it and it is not good enough. The board asks what is wrong."],
     ["RESET", "Forgets the result, so the step counts as not started. It deletes no files, and earlier runs stay in the history."],
   ] : []);
@@ -137,12 +142,16 @@ export default function Factory() {
     if (!r.ok) alert((await r.json().catch(() => ({}))).error || r.statusText);
     refresh();
   }
-  async function review(id, action) {
-    const note = action === "review_pass" ? prompt("Sign-off note (who approved, what was checked):") : prompt("What failed?");
-    if (note === null) return;
-    const r = await fetch(`/api/steps/${id}${q}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, note }) });
-    if (!r.ok) alert((await r.json().catch(() => ({}))).error || r.statusText);
+  // Returns what went wrong, or null.
+  async function review(id, action, said) {
+    try {
+      const r = await fetch(`/api/steps/${id}${q}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, ...said }) });
+      if (!r.ok) return (await r.json().catch(() => ({}))).error || r.statusText;
+    } catch (e) {
+      return e.message;
+    }
     refresh();
+    return null;
   }
   async function resetStep(id) {
     await fetch(`/api/steps/${id}${q}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "reset" }) });
@@ -190,6 +199,7 @@ export default function Factory() {
     setSel(id);
     setFirst(unit);
     setLlmStream(null);
+    setSigning(null);
   }
 
   // A step without a recipe for its worker shows the other one: that is how it is done.
@@ -212,6 +222,7 @@ export default function Factory() {
         <div className="filelist">in: {step.inputs.join(", ") || "none"}</div>
         <div className="filelist">out: {step.outputs.join(", ") || "none"}</div>
       </div>
+      {costText(step.cost) && <div className="sect"><h3>What it costs</h3><p>{costText(step.cost)}</p>{costNote(step.cost) && <p>{costNote(step.cost)}</p>}</div>}
     </div>
   );
 
@@ -251,7 +262,8 @@ export default function Factory() {
                     <span className="name">{s.name}</span>
                     <span className="word">{stepWord(es)}</span>
                     {n && <span className="count">{n.passed} of {n.made} passed{n.failed ? ` · ${n.failed} failed` : ""} · {n.all - n.made} not made{units[s.id].unmatched.length ? ` · ${units[s.id].unmatched.length} unknown file${units[s.id].unmatched.length > 1 ? "s" : ""}` : ""}</span>}
-                    {busy(status[s.id].action) && <span className="count">action {status[s.id].action.status}</span>}
+                    {status[s.id].waiting && <span className="count">waiting for {status[s.id].waiting.name}</span>}
+                    {busy(status[s.id].action) && !status[s.id].waiting && <span className="count">action {status[s.id].action.status}</span>}
                     {status[s.id].brief && status[s.id].brief.missing && es !== "passed" && <span className="count">{status[s.id].brief.name} is missing</span>}
                   </button>
                 );
@@ -269,6 +281,7 @@ export default function Factory() {
                   <p>
                     <span className={"status " + effStatus(step.id)}>{stepWord(effStatus(step.id))}</span>
                     {st.changed ? " · " + whyOld(st.changed) : ""}
+                    {st.signed ? ` · ${st.signed.passed ? "signed off" : "turned down"} by ${st.signed.by}, ${when(Date.parse(st.signed.at))}` : ""}
                     {st.note ? " · " + st.note : ""}
                     {step.depends_on.length > 0 && <span className="deps"> · needs {step.depends_on.map(d => (
                       <button key={d} className={(status[d] || {}).status === "passed" ? "met" : "unmet"} onClick={() => open(d)}>
@@ -287,14 +300,16 @@ export default function Factory() {
                 <div className="btnrow">
                   {(units[step.id] ? step.gate.unit_cmd : step.gate.cmd) && step.gate.kind !== "review" && <button className="btn" title={units[step.id] ? "Check everything that is made" : "Check the work"} onClick={() => runGate(step.id)} disabled={(units[step.id] && !countUnits(units[step.id]).made) || st.status === "running" || st.status === "queued" || Boolean(st.brief && st.brief.missing)}>RUN GATE</button>}
                   {st.worker === "llm" && step.llm_recipe && <button className="btn purple" onClick={() => runLLM(step.id)}>RUN LLM STEP</button>}
-                  {step.gate.kind === "review" && <button className="btn" disabled={Boolean(st.brief && st.brief.missing) || busy(st.action)} onClick={() => review(step.id, "review_pass")}>SIGN OFF: PASS</button>}
-                  {step.gate.kind === "review" && <button className="btn red" onClick={() => review(step.id, "review_fail")}>SIGN OFF: FAIL</button>}
+                  {step.gate.kind === "review" && <button className="btn" disabled={Boolean(st.brief && st.brief.missing) || busy(st.action)} onClick={() => setSigning("review_pass")}>SIGN OFF: PASS</button>}
+                  {step.gate.kind === "review" && <button className="btn red" onClick={() => setSigning("review_fail")}>SIGN OFF: FAIL</button>}
                   <button className="btn ghost" title="Forget the result. Deletes no files" onClick={() => resetStep(step.id)}>RESET</button>
                 </div>
                 {helpButton}
               </header>
               {helpText}
 
+              {signing && <SignOff key={signing} step={step} passed={signing === "review_pass"} files={st.approves || []} file={st.signoffFile} onClose={() => setSigning(null)} onSign={said => review(step.id, signing, said)} />}
+              <Waiting waiting={st.waiting} step={step} q={q} refresh={refresh} />
               <Section title="About this step">{about}</Section>
               <AgentNews agent={st.agent} step={step} q={q} refresh={refresh} />
               {st.brief && <Brief brief={st.brief} />}

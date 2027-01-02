@@ -3,6 +3,7 @@ import { update, readDb } from "../../../../lib/store";
 import { projectFrom, getProject } from "../../../../lib/projects";
 import { autoGate, finishJob } from "../../../../lib/jobs";
 import { loadPipeline } from "../../../../lib/pipeline";
+import { answer, isCheck } from "../../../../lib/services";
 
 export const dynamic = "force-dynamic";
 
@@ -36,16 +37,21 @@ export async function GET(req, { params }) {
   return NextResponse.json({ job: job || null });
 }
 
-// worker posts progress/result: {log?, status?, exitCode?, output?, projectId?}
+// worker posts progress/result: {log?, status?, exitCode?, output?, alive?, projectId?}
 // output is the whole stdout, sent only for a job that lists units
 export async function POST(req, { params }) {
   const { id } = await params;
   const body = await req.json();
   const project = resolve(req, body);
+  if (isCheck(id)) {
+    answer(project.id, id, body);
+    return NextResponse.json({ job: null });
+  }
   let out = null;
   update(project, db => {
     const job = db.jobs.find(j => j.id === Number(id));
     if (!job) return;
+    if (body.alive) job.alive = Date.now();
     if (body.log) job.log = (job.log + body.log).slice(-100000);
     // A cancelled job may still be running on a worker; its result no longer counts.
     if (job.status === "cancelled") { out = job; return; }

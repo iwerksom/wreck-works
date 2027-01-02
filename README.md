@@ -86,6 +86,9 @@ Then pick a step and:
   [`docs/PIPELINE-SCHEMA.md`](docs/PIPELINE-SCHEMA.md#when-an-ai-agent-works-on-it).
 - **WATCH THIS FOLDER** — a new file in a step's inbox starts its import, and the board asks what an unknown file is: see
   [`docs/PIPELINE-SCHEMA.md`](docs/PIPELINE-SCHEMA.md#watching-a-folder).
+- Work that needs a program that is off, or the graphics card while another job uses it, waits and says what for: see
+  [`docs/PIPELINE-SCHEMA.md`](docs/PIPELINE-SCHEMA.md#what-a-step-needs-to-run).
+- What something costs is shown before you start it: see [`docs/PIPELINE-SCHEMA.md`](docs/PIPELINE-SCHEMA.md#what-it-costs).
 - **ACCEPT** — a person accepts known faults by name and with a reason, through the game's own gate.
 - Every run is kept: pick an earlier one under the last run's log.
 - A step such as a playtest can need a **brief**, and is blocked until the game has one: see
@@ -96,7 +99,7 @@ Then pick a step and:
   applies the proposal, then runs the gate. The harness deliberately never
   writes game artifacts itself.
 - **SIGN OFF** — for human-gated steps (concept, canon, art, and always audio),
-  records who approved and what they checked.
+  records who approved what, and when, in the game's own repo. It lapses when an approved file changes.
 
 The worker serves every project in `projects.json` unless you pin one with
 `FACTORY_PROJECT=<id>`. Each job carries the project root it must run in, so one

@@ -10,6 +10,7 @@ import Inbox from "./inbox";
 import JobLog from "./job-log";
 import Section from "./section";
 import Player from "./player";
+import { costNote, costText, costToMake } from "../lib/cost";
 import { buttonsFor } from "../lib/offers";
 import { isDue, statusWord } from "../lib/units";
 import { labelOf, versionsOf, when } from "../lib/versions";
@@ -104,6 +105,7 @@ export default function Units({ step, list, first, project, projectName, q, refr
   }
   const due = list.units.filter(u => isDue(st(u))).length;
   const n = countUnits(list);
+  const toMake = costToMake(list.units);
 
   return (
     <>
@@ -119,6 +121,7 @@ export default function Units({ step, list, first, project, projectName, q, refr
           {acceptable.length > 0 && <button className="btn purple" onClick={() => setAccepting(acceptable)}>ACCEPT KNOWN ISSUES ({acceptable.length}) ...</button>}
           <button className="btn ghost" onClick={() => send({ kind: "units" })}>REFRESH LIST</button>
         </div>
+        {toMake && <p className="note">Making {toMake.units === 1 ? "the one" : `the ${toMake.units}`} that {toMake.units === 1 ? "is" : "are"} missing costs {toMake.text}{toMake.unsaid ? `. ${toMake.unsaid} more don't say what they cost` : ""}.</p>}
       {accepting && <Accept units={accepting} states={list.states} chosen={accepting.map(u => u.id)} onClose={() => setAccepting(null)} onAccept={accept} />}
       {(err || list.error) && <div className="uniterr">{err || `The list below is not current: ${list.error}`}</div>}
       {!list.units.length && !list.error && <p className="hint">{list.readAt ? "The game lists no units." : "Waiting for the worker to read the units ..."}</p>}
@@ -164,6 +167,7 @@ export default function Units({ step, list, first, project, projectName, q, refr
                     {!(other && other.kind === "next") && <Actions key={unit.id + kept} {...actions} version={kept} place={inFix ? "view" : null} />}
                   </div>
                 }>
+                {isGame || !inGame ? costText(unit.cost) && <p className="note">{EXISTS(now.status) ? "Making it again costs" : "Making it costs"} {costText(unit.cost)}{costNote(unit.cost) ? `. ${costNote(unit.cost)}` : ""}</p> : null}
                 {many && (
                   <label className="versionpick">Version
                     <select value={shown.version} onChange={e => setLook({ unit: unit.id, version: e.target.value })}>

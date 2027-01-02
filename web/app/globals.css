@@ -86,6 +86,7 @@ button { font-family: inherit; cursor: pointer; }
 .pane > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .pane h4 { font-size: 15px; }
 .note { font-size: 13px; color: var(--muted); }
+.section p.note { margin-left: 0; }
 
 .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 .dot.todo { background: #3a4560; }

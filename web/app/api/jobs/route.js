@@ -5,7 +5,7 @@ import { projectFrom } from "../../../lib/projects";
 import { readJson } from "../../../lib/http";
 import { readBrief } from "../../../lib/brief";
 import { hasUnits } from "../../../lib/units";
-import { queueAccept, queueAction, queueStepGate, queueUnitGates, queueUnitList, runsOf } from "../../../lib/jobs";
+import { queueAccept, queueAction, queueStepGate, queueUnitGates, queueUnitList, runsOf, stopWaiting } from "../../../lib/jobs";
 import { answered } from "../../../lib/watch";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +30,7 @@ export async function GET(req) {
 //   {stepId, kind: "gate", unitId}                 the gate for one unit
 //   {stepId, kind: "gate", units: "due" | "all"}   the gate for many units
 //   {stepId, kind: "accept", unitIds, by, why}     a person accepts the faults found
+//   {stepId, kind: "stop"}                         drop what waits for a service or the graphics card
 export async function POST(req) {
   const project = projectFrom(req);
   let body;
@@ -41,7 +42,7 @@ export async function POST(req) {
   const { stepId, kind = "gate", unitId, units, unitIds, by, why, actionId, input, version, file } = body;
   const step = loadPipeline(project).steps.find(s => s.id === stepId);
   if (!step) return refuse("unknown step");
-  if (!["gate", "action", "units", "accept"].includes(kind)) return refuse(`unknown kind "${kind}"`);
+  if (!["gate", "action", "units", "accept", "stop"].includes(kind)) return refuse(`unknown kind "${kind}"`);
 
   if (kind === "action") {
     let job;
@@ -51,6 +52,11 @@ export async function POST(req) {
       return refuse(e.message);
     }
     return NextResponse.json({ job });
+  }
+
+  if (kind === "stop") {
+    update(project, db => { stopWaiting(db, step.id); });
+    return NextResponse.json({ ok: true });
   }
 
   if (kind === "accept") {
