@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { update, readDb } from "../../../../lib/store";
 import { projectFrom, getProject } from "../../../../lib/projects";
-import { finishJob } from "../../../../lib/jobs";
+import { autoGate, finishJob } from "../../../../lib/jobs";
+import { loadPipeline } from "../../../../lib/pipeline";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,16 @@ function resolve(req, body) {
     try { return getProject(body.projectId); } catch {}
   }
   return projectFrom(req);
+}
+
+// Never at the cost of the result that the worker just sent.
+function gateChanged(db, project, job, changed) {
+  if (!changed || !changed.length) return;
+  try {
+    autoGate(db, project, loadPipeline(project).steps.find(s => s.id === job.stepId) || {}, changed);
+  } catch (e) {
+    console.error(`[auto gate] ${project.id}: ${e.message}`);
+  }
 }
 
 // params is a promise from Next 15 on, so it must be awaited before use. The
@@ -38,7 +49,7 @@ export async function POST(req, { params }) {
     if (body.log) job.log = (job.log + body.log).slice(-100000);
     // A cancelled job may still be running on a worker; its result no longer counts.
     if (job.status === "cancelled") { out = job; return; }
-    if (body.status === "done" || body.status === "failed") finishJob(db, job, body);
+    if (body.status === "done" || body.status === "failed") gateChanged(db, project, job, finishJob(db, job, body));
     else if (body.status) job.status = body.status;
     out = job;
   });

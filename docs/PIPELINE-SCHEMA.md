@@ -121,6 +121,13 @@ command, and the board draws the button, the form and the log. So a game's tool 
   Schema describes data; `ui` names the widget for what a plain field can't do. A widget is part of the board, and is named after what it
   does, never after a game. There is one so far, [`frames`](#picking-frames). The text on the form's button is
   `"ui:submitButtonOptions": { "submitText": "Save in the game" }`; without it, it is the action's title.
+- **`how`** is optional: what a person does before and after pressing the button, such as making a clip elsewhere and saving it in the inbox. It
+  is a text, or a list of them, one for each step. It is folded up under the button, after `help`, and so it is there only when the button is. When the action
+  worked and its button is gone, the steps stay for a day in the unit's "Action log", as "What is left to do". So put what comes after the
+  press in the same list.
+- **`place`** is optional, and says where a unit's button goes. `"fix"` is for an action that mends a fault, such as a repair or a new take:
+  its button is under the gate, in "What to do". When the unit failed, that comes before the prompt for an AI agent. `"view"` is the same as leaving it out: beside the
+  picture. Leave it out for a choice between two versions, which is in the comparison, and for putting an earlier one back.
 - It runs like a gate: in the project's folder, on the worker, with its own log and history. The [exit codes](#exit-codes) mean the same, and
   **3 means that a person has to choose first**. Then offer the choices as actions.
 - While one is queued or running, the step can't be signed off as passed. A gate that is queued meanwhile waits for it.
@@ -173,6 +180,11 @@ FAIL deeds: 3
 - The exit code still decides. Output in another form works too: the summary then points at the console, and the prompt gets its last lines.
 
 `gate.fixes` is optional, and says what to do per check. Without it the summary shows the step's `manual_recipe` and `why`.
+
+A unit that failed gets a "What to do" under its gate. What the game suggests comes first: the unit's `message`, so let it say what the next
+step is, `gate.fixes` by the `rule` of the fault, such as `still`, and the [actions](#actions) with `"place": "fix"`. Below that, COPY PROMPT
+asks an AI agent instead. When the game suggests no action, the board says so, and has a prompt for an agent to add one to the game. The step's
+`manual_recipe` is not shown there, because it may name buttons that the unit doesn't have: put what belongs to one button in its `how`.
 
 ```jsonc
 "gate": {
@@ -342,6 +354,12 @@ A game that keeps the versions it had lists them, newest first, without the one 
   the unit's `actions`. `{version}` in its `cmd` is the version that was picked:
   `{ "id": "restore", "title": "Put this version back", "for": "version", "cmd": "python tools/clips.py restore {character} {move} {version}" }`.
   Keep the version that was in the game, so that it is in the list afterwards.
+
+### When a unit changed
+
+When the list shows that a unit is new or has another `version`, the board runs its `gate.unit_cmd` by itself. So a gate should be safe to run
+at any time: quick, without changing the game, and without costing money. A person can switch it off for a step, under SETTINGS. It doesn't start the first
+time a list is read, for a version that has its result already, or when more than ten units changed at once.
 
 ### Picking frames
 

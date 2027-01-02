@@ -63,6 +63,7 @@ button { font-family: inherit; cursor: pointer; }
 .helptext { background: var(--panel2); border: 1px solid rgba(185, 138, 255, 0.4); border-radius: 6px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .helptext[hidden] { display: none; }
 .helptext > div { display: grid; grid-template-columns: 240px minmax(0, 75ch); gap: 4px 16px; font-size: 13px; line-height: 1.55; }
+.pane .helptext > div { grid-template-columns: 1fr; gap: 1px; }
 .helptext dt { font-weight: 600; }
 .helptext dd { color: var(--muted); }
 .workhead + .helptext { margin-top: -18px; }
@@ -119,6 +120,8 @@ button { font-family: inherit; cursor: pointer; }
 .btn:hover:not(:disabled) { background: rgba(40, 90, 70, 0.5); }
 .btn:disabled { opacity: 0.35; cursor: default; }
 .btn.purple { background: rgba(80, 50, 130, 0.3); color: var(--purple); border-color: rgba(185, 138, 255, 0.4); }
+.btn.main { background: var(--purple); color: #140c22; border-color: var(--purple); font-weight: 700; }
+.btn.main:hover:not(:disabled) { background: #cdaaff; }
 .btn.red { background: rgba(90, 40, 35, 0.3); color: var(--red); border-color: rgba(255, 143, 124, 0.4); }
 .btn.ghost { background: transparent; color: var(--muted); border-color: var(--line); }
 select {
@@ -156,6 +159,7 @@ option { background: #fff; color: #000; }
   border: 1px solid rgba(185, 138, 255, 0.4); border-radius: 4px;
   font-family: var(--mono); font-size: 10px; letter-spacing: 1px; padding: 4px 9px;
 }
+.top .newbtn[aria-current="true"] { border-color: var(--purple); color: var(--purple); }
 .top .newbtn:hover { background: rgba(110, 70, 170, 0.4); }
 
 .sect.why { border-color: rgba(185, 138, 255, 0.28); background: rgba(80, 50, 130, 0.12); }
@@ -268,8 +272,6 @@ ul.legend li { display: flex; align-items: center; gap: 9px; font-size: 12px; }
 .unitactions { display: flex; flex-direction: column; gap: 12px; }
 .pane > .unitactions { flex-flow: row wrap; gap: 8px; }
 .pane > .note, .runs > .link { margin-left: 0; }
-.donebefore > summary { cursor: pointer; font-size: 13px; color: var(--muted); }
-.donebefore > .sect { margin-top: 10px; }
 
 .versionpick { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
 .versionpick select { flex: 1; min-width: 0; font-family: inherit; font-size: 13px; }
@@ -321,6 +323,17 @@ ul.legend li { display: flex; align-items: center; gap: 9px; font-size: 12px; }
 .report p b { color: var(--ink); }
 .report .todo { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
 .report .btnrow { align-items: center; }
+.how > summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.how > ol, .after > ol { padding-left: 20px; }
+.how > .log { margin-top: 8px; }
+.after { margin: 12px 0; }
+.after > p, .after > ol { font-size: 13px; line-height: 1.6; max-width: 75ch; }
+.runs .after > h4 { color: inherit; }
+.how > p, .how > ol { margin-top: 8px; font-size: 13px; line-height: 1.6; color: var(--muted); max-width: 75ch; }
+/* the gate, and under it what to do: a long log may not push that off the screen */
+.side { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
+.gateside.tofix .log { max-height: 220px; }
+.gateside.tofix .runlist { max-height: 110px; }
 .copied { font-size: 13px; color: var(--teal); }
 
 /* what a step needs to know first, such as the coming playtest */
@@ -418,6 +431,9 @@ ul.legend li { display: flex; align-items: center; gap: 9px; font-size: 12px; }
 .pickside .stage { height: min(34vh, 320px); }
 .pickrow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; }
 .pickrow label { display: flex; flex-direction: column; gap: 4px; }
+.settings { max-width: 760px; }
+.settings label { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 13.5px; width: fit-content; }
+.settings p { margin-bottom: 8px; }
 .pickrow .check { flex-direction: row; align-items: center; gap: 8px; min-height: 34px; }
 .actionform .pickrow input[type="number"] { width: 78px; }
 .actionform .pickrow select { width: auto; }

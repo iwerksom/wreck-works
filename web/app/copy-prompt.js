@@ -2,7 +2,7 @@
 import { useState } from "react";
 
 // Copies a task for an AI agent.
-export default function CopyPrompt({ text, disabled = false }) {
+export default function CopyPrompt({ text, disabled = false, label = "COPY PROMPT" }) {
   const [state, setState] = useState(null);   // "copied", or "manual" when the browser refuses
   async function copy() {
     try {
@@ -16,7 +16,7 @@ export default function CopyPrompt({ text, disabled = false }) {
   return (
     <>
       <div className="btnrow">
-        <button type="button" className="btn purple" disabled={disabled} title="A task with everything your AI agent needs to start" onClick={copy}>COPY PROMPT</button>
+        <button type="button" className="btn purple" disabled={disabled} title="A task with everything your AI agent needs to start" onClick={copy}>{label}</button>
         <span className="copied" role="status">{state === "copied" ? "Copied" : ""}</span>
       </div>
       {state === "manual" && (

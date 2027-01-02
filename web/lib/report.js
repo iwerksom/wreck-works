@@ -62,14 +62,17 @@ export const moreThanShown = check => Math.max(0, (check.count || 0) - check.det
 
 const TAIL = 60;    // lines of console in the task, when the output named no check
 
-// The task, to paste into an agent that knows nothing about this board.
-export function agentPrompt({ job, step, projectName, report, board = null }) {
+// The task, to paste into an agent that knows nothing about this board. With
+// `unit` it is about that one, with its `faults` and what the person added.
+export function agentPrompt({ job, step, projectName, report, board = null, unit = null, faults = [], words = "" }) {
   const bad = report.checks.filter(c => !c.ok);
   const norun = job.status === "norun";
   const tail = linesOf(job.log || "").slice(-TAIL);
   const parts = [
-    `The gate "${step.name}" ${norun ? "could not run" : statusWord(job.status)} in ${projectName}. ${norun ? "Find out what stops it, and fix that." : "Find the cause and fix it."}`,
+    `${unit ? `"${unit.title || unit.id}" ${norun ? "could not be checked by" : "failed"} the gate "${step.name}"` : `The gate "${step.name}" ${norun ? "could not run" : statusWord(job.status)}`} in ${projectName}. ${norun ? "Find out what stops it, and fix that." : "Find the cause and fix it."}`,
     [`Project folder: ${job.cwd}`, `Command, from that folder: ${job.cmd}`, `Exit code: ${job.exitCode}`, `It passes when: ${step.gate.criteria}`].join("\n"),
+    words.trim() && `What I want you to know: ${words.trim()}`,
+    unit && [`Its id in the game's list: ${unit.id}`, sheetLine("In the game now", unit.view), unit.message].filter(Boolean).join("\n"),
     step.why && `Why this gate exists: ${step.why}`,
     step.manual_recipe && `How the step is done: ${step.manual_recipe}`,
     ...(!norun && bad.length ? bad.map(c => [
@@ -78,15 +81,49 @@ export function agentPrompt({ job, step, projectName, report, board = null }) {
       moreThanShown(c) > 0 && `- and ${moreThanShown(c)} more, which the gate did not print`,
       fixFor(step, c) && `What to do: ${fixFor(step, c)}`,
     ].filter(Boolean).join("\n")) : [tail.length ? `The end of the console output:\n${tail.join("\n")}` : "It printed nothing."]),
+    faults.map(f => fixFor(step, { name: f.rule }) && `What to do about ${f.rule}: ${fixFor(step, { name: f.rule })}`).filter(Boolean).join("\n"),
     [
       "Run the command first: the files may have changed since this result.",
       "Fix the cause, not the gate: don't loosen a check, and don't accept a fault on my behalf.",
       "If something can be fixed in more than one way and the choice changes the game, ask me.",
+      unit && "If it can't be repaired and has to be made again, say so. Ask me before anything that costs money or credits, and show me what you would ask for.",
+      unit && "Keep a copy of the version in the game before you replace it.",
       "Run the command again when you are done, and tell me what you changed and what it says now.",
-    ].join("\n"),
-    askToReport(board, step.id),
+    ].filter(Boolean).join("\n"),
+    askToReport(board, step.id, unit && unit.id),
   ];
   return parts.filter(Boolean).join("\n\n") + "\n";
+}
+
+// The task to give the game an action for a fault like this one, so that the next
+// one has a button. It explains the format, for an agent that doesn't know the board.
+export function actionPrompt({ job, step, unit, faults = [], words = "", projectName, report, board = null }) {
+  const found = faults.length ? faults.map(f => `- ${f.rule}: ${f.what}`) : report.checks.filter(c => !c.ok).flatMap(c => c.details.map(d => `- ${d}`));
+  const has = (step.actions || []).filter(a => a.for !== "version" && a.for !== "file").map(a => `- ${a.id}${a.place ? ` ("place": "${a.place}")` : ""}: ${a.title || a.id}. ${a.cmd}`);
+  const labels = Object.keys(unit.labels || {}).map(l => `{${l}}`).join(" ");
+  return [
+    `In ${projectName}, "${unit.title || unit.id}" failed the gate "${step.name}", and the game suggests no action that mends it. Give the game one, so that I can start it with a button on my board, The Wreck Works.`,
+    [`Project folder: ${job.cwd}`, `Step in pipeline.json: ${step.id}`, `Unit: ${unit.id}, with labels ${JSON.stringify(unit.labels || {})}`, `The gate's command: ${job.cmd}`, `The command that lists the units: ${step.units}`].join("\n"),
+    [`What the gate found:`, ...found, unit.message].filter(Boolean).join("\n"),
+    words.trim() && `What I want you to know: ${words.trim()}`,
+    step.manual_recipe && `How the step is done: ${step.manual_recipe}`,
+    has.length ? `The step has these actions already:\n${has.join("\n")}\nThis unit offers ${(unit.actions || []).length ? unit.actions.join(", ") : "none of them"}. If one of them mends this, find out why it isn't offered here or marked with "place": "fix", and mend that instead of adding another.` : "The step has no actions yet.",
+    [
+      "How an action works:",
+      `- In pipeline.json, in the step's "actions": { "id": "mend", "title": "What the button says", "help": "What it does, and what it costs", "how": ["What I do before or after pressing it, a step at a time"], "place": "fix", "cmd": "python tools/mend.py ${labels}" }. "place": "fix" puts the button with the fault. The labels of the unit are filled in.`,
+      `- The command that lists the units gives each unit "actions": ["mend"] when it makes sense now, and a "message" that says the next step in one or two sentences.`,
+      "- The command ends with 0 when it worked, 1 when it didn't, 2 when it could not start, and 3 when I have to choose between two versions first.",
+      "- It never says whether the result is good: only the gate does.",
+      "- The whole format is in docs/PIPELINE-SCHEMA.md in the wreck-works repository.",
+    ].join("\n"),
+    [
+      "Make it work for every unit with the same fault, not only this one.",
+      "Keep the version in the game until I have chosen the new one, if the action replaces something.",
+      "If a command can't mend it, such as when it needs a new clip, let the action prepare that for me. It may not spend money or credits by itself.",
+      "Test it on a copy, and don't change what is in the game. Then tell me what you added and what I should press.",
+    ].join("\n"),
+    askToReport(board, step.id, unit.id),
+  ].filter(Boolean).join("\n\n") + "\n";
 }
 
 const sheetLine = (what, view) => view && `${what}: ${view.file} (a sheet of ${view.frames} pictures, ${view.columns} in a row, each ${view.cell.join(" x ")})`;

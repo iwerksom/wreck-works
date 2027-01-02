@@ -13,4 +13,26 @@ export const isForVersion = action => action.for === "version";
 // The game's list says what can be done for a unit now.
 export const isOffered = (unit, id) => Array.isArray(unit.actions) && unit.actions.includes(id);
 
+// Which buttons to show: for the whole step, for one unit, or for one of the
+// versions it kept. `place` picks a part of a unit's: "fix" is those that mend a
+// fault, which go in "What to do" when it failed, and "view" is all the others.
+export function buttonsFor(step, { unit = null, version = null, place = null } = {}) {
+  return actionsOf(step).filter(a => {
+    if (isForUnit(step, a) !== Boolean(unit)) return false;
+    if (!unit) return true;
+    if (version) return isForVersion(a);
+    return !isForVersion(a) && isOffered(unit, a.id) && (!place || (a.place === "fix") === (place === "fix"));
+  });
+}
+
+// What a person still has to do after an action, when its button is gone and its
+// steps with it. null when it didn't work, while the button is there, and after a
+// day: by then it is done, or forgotten.
+const DAY = 24 * 60 * 60 * 1000;
+export function stepsAfter(step, unit, did, now = Date.now()) {
+  if (!did || !["done", "choose"].includes(did.status) || now - did.finished >= DAY) return null;
+  const action = actionsOf(step).find(a => a.id === did.actionId);
+  return action && action.how && !isForVersion(action) && !isOffered(unit, action.id) ? action : null;
+}
+
 export const actionTitle = action => action.title || action.id;

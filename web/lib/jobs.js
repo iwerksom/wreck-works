@@ -77,7 +77,8 @@ export function queueUnitList(db, project, step) {
 // each gate is recorded under the version it really judges; after, so that a
 // file replaced meanwhile shows as out of date rather than as passed.
 // which: { unitId }, or { units: "due" } for those without a current result,
-// or { units: "all" } for every made unit.
+// { units: "all" } for every made unit, or { changed: [ids] }, which the board
+// starts by itself (autoGate).
 export function queueUnitGates(db, project, step, which) {
   const list = (db.units || {})[step.id];
   if (!list) throw new Error("the units have not been read yet");
@@ -89,15 +90,36 @@ export function queueUnitGates(db, project, step, which) {
     if (!chosen.length) throw new Error(`there is nothing to judge for "${which.unitId}" yet`);
   } else {
     chosen = which.units === "all" ? made : made.filter(u => isDue(states[u.id].status));
+    if (which.changed) chosen = chosen.filter(u => which.changed.includes(u.id));
   }
   chosen = chosen.filter(u => !["queued", "running"].includes(states[u.id].status));
   // Fill in every command first: one bad label must not leave half a queue.
-  const jobs = chosen.map(u => ({ kind: "gate", unitId: u.id, cmd: fillCommand(step.gate.unit_cmd, u.labels) }));
+  const jobs = chosen.map(u => ({ kind: "gate", unitId: u.id, cmd: fillCommand(step.gate.unit_cmd, u.labels), ...(which.changed ? { auto: true } : {}) }));
   if (!jobs.length) return [];
   queueUnitList(db, project, step);
   const queued = jobs.map(j => push(db, project, step, j));
-  queueUnitList(db, project, step);
+  const after = queueUnitList(db, project, step);
+  if (which.changed) after.judged = jobs.map(j => j.unitId);
   return queued;
+}
+
+// Runs the gate for units that changed since the list was read before, unless a
+// person switched that off for the step. Not when many changed at once, as after
+// switching branches: that would hold up the queue, and there is a button for it.
+const AT_ONCE = 10;
+export const autoGateOn = (db, step) => Boolean(step.gate && step.gate.unit_cmd) && (db.steps[step.id] || {}).autoGate !== false;
+export function autoGate(db, project, step, changed) {
+  if (!changed.length || changed.length > AT_ONCE || !autoGateOn(db, step)) return [];
+  return queueUnitGates(db, project, step, { changed });
+}
+
+// The made units in a new list that were not there before, or in another version.
+// Nothing counts as changed the first time a list is read.
+function changedSince(old, list, judged = []) {
+  if (!old.readAt) return [];
+  const before = new Map(old.units.map(u => [u.id, u.version]));
+  // A gate that touches its own unit would start itself for ever.
+  return list.units.filter(u => u.status === "made" && before.get(u.id) !== u.version && !judged.includes(u.id)).map(u => u.id);
 }
 
 // A person accepts the faults that the last gate run found in these units. The
@@ -190,6 +212,7 @@ export function claimJob(db, project) {
   return null;
 }
 
+// Returns the units that changed, when the job read the list of them.
 export function finishJob(db, job, { status, exitCode = null, output = "" }) {
   job.status = status;
   job.finished = Date.now();
@@ -202,13 +225,14 @@ export function finishJob(db, job, { status, exitCode = null, output = "" }) {
     try {
       if (!passed) throw new Error(`the units command stopped with exit ${exitCode}`);
       db.units[job.stepId] = { ...parseUnits(output), readAt: Date.now(), error: null };
+      return changedSince(old, db.units[job.stepId], job.judged);
     } catch (e) {
       // Keep the last good list on screen, next to the reason it is not current.
       db.units[job.stepId] = { ...old, readAt: Date.now(), error: e.message, jobId: job.id };
       job.status = "failed";
       job.log += `\n${e.message}\n`;
     }
-    return;
+    return [];
   }
   // A job that never got an exit code was not stopped by its gate.
   const result = passed ? "passed" : exitCode === 0 ? "failed" : verdict(exitCode, job.cmd);

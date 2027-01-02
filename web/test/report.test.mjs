@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { agentPrompt, headline, readReport, redoPrompt } from "../lib/report.js";
+import { actionPrompt, agentPrompt, headline, readReport, redoPrompt } from "../lib/report.js";
 
 const REPO = `$ cd /games/margin
 $ python.exe tools/ci/checks.py
@@ -63,4 +63,26 @@ test("the prompt for another try holds the person's words, both sheets and what 
   const text = redoPrompt({ step, unit, job: j, projectName: "The Margin", words: " the shoes are white " });
   for (const part of ["\"X: walk\"", "wrong with it: the shoes are white\n", "In the game now: a.jpg", "The new version: b.jpg", "repair x walk\nIt said:\n1035 px", "waits for my choice"]) assert.ok(text.includes(part), part);
   assert.ok(redoPrompt({ step, unit, job: null, projectName: "G", words: "x" }).includes("b.jpg"));
+});
+
+test("a failed unit gets its own task, with the fix for its fault and the person's words", () => {
+  const unit = { id: "theo/worry", title: "Theo: worry", message: "Candidate for a retake", view: { file: "w.jpg", frames: 9, columns: 3, cell: [10, 20] } };
+  const j = job("FAIL theo/worry\n  still: at most 3.7\n");
+  const ask = more => agentPrompt({ job: j, step: { ...step, gate: { ...step.gate, fixes: { still: "Make a new clip." } } }, projectName: "G", report: readReport(j.log), unit, faults: [{ rule: "still", what: "x" }], ...more });
+  const text = ask({ words: " more fear " });
+  for (const part of ['"Theo: worry" failed the gate "Repository checks" in G', "know: more fear\n", "In the game now: w.jpg", "Candidate for a retake", "about still: Make a new clip.", "- still: at most 3.7", "costs money"]) assert.ok(text.includes(part), part);
+  assert.ok(!ask({}).includes("What I want you to know"));
+  assert.ok(ask({ board: { origin: "http://localhost:3100", project: "g" } }).includes("&unit=theo%2Fworry"));
+  assert.ok(!agentPrompt({ job: j, step, projectName: "G", report: readReport(j.log) }).includes("costs money"));
+});
+
+test("the prompt to add an action names the unit, the fault and the actions there are", () => {
+  const unit = { id: "lind/listen", title: "Lindhorst: listen", labels: { who: "lind", clip: "listen" } };
+  const s = { ...step, id: "talks", units: "list-them", actions: [{ id: "take", title: "Start a new take", cmd: "take {who}" }, { id: "back", for: "version", cmd: "x" }] };
+  const j = job("FAIL lind/listen\n  still: at most 1.4\n");
+  const ask = more => actionPrompt({ job: j, step: s, unit, faults: [], projectName: "G", report: readReport(j.log), ...more });
+  const text = ask({});
+  for (const part of ['"Lindhorst: listen" failed', "Step in pipeline.json: talks", "- still: at most 1.4", "- take: Start a new take. take {who}", "offers none of them", "tools/mend.py {who} {clip}", '"place": "fix"', "list-them"]) assert.ok(text.includes(part), part);
+  assert.ok(!text.includes("- back"));
+  assert.ok(ask({ step: { ...s, actions: undefined } }).includes("no actions yet"));
 });

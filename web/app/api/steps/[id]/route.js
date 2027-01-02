@@ -8,6 +8,7 @@ import { projectFrom } from "../../../../lib/projects";
 export const dynamic = "force-dynamic";
 
 // PATCH {worker} — choose llm/human/auto for a step
+// PATCH {autoGate: true|false} — whether a unit's gate runs by itself when it changed
 // POST {action: "review_pass"|"review_fail"|"reset", note}
 // params is a promise from Next 15 on, so it must be awaited before use. The
 // old synchronous form does not throw — `params.id` is simply undefined, so
@@ -15,9 +16,11 @@ export const dynamic = "force-dynamic";
 export async function PATCH(req, { params }) {
   const { id } = await params;
   const project = projectFrom(req);
-  const { worker } = await req.json();
+  const { worker, autoGate } = await req.json();
+  if (autoGate !== undefined && typeof autoGate !== "boolean") return NextResponse.json({ error: "say autoGate: true or false" }, { status: 400 });
+  if (autoGate !== undefined && !loadPipeline(project).steps.some(s => s.id === id)) return NextResponse.json({ error: "unknown step" }, { status: 400 });
   update(project, db => {
-    db.steps[id] = Object.assign({}, db.steps[id], { worker });
+    db.steps[id] = Object.assign({}, db.steps[id], autoGate === undefined ? { worker } : { autoGate });
   });
   return NextResponse.json({ ok: true });
 }

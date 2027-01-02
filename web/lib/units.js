@@ -105,7 +105,7 @@ export function unitStates(step, db) {
   const did = {};    // the last action per unit; it says nothing about the unit's status
   for (const j of db.jobs) {
     if (j.stepId !== step.id || !j.unitId) continue;
-    if (j.kind === "action") did[j.unitId] = { status: j.status, jobId: j.id };
+    if (j.kind === "action") did[j.unitId] = { status: j.status, jobId: j.id, actionId: j.actionId, finished: j.finished };
     else if (isActive(j)) active[j.unitId] = j;
     else if (j.kind === "gate" && j.version && j.id >= since && Object.hasOwn(RESULT, j.status)) {
       judged[j.unitId] = { ...judged[j.unitId], [j.version]: { status: RESULT[j.status], version: j.version, jobId: j.id } };
