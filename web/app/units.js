@@ -6,6 +6,7 @@ import Accept from "./accept";
 import Compare from "./compare";
 import FixUnit from "./fix-unit";
 import { Duo, Pane } from "./duo";
+import Inbox from "./inbox";
 import JobLog from "./job-log";
 import Section from "./section";
 import Player from "./player";
@@ -123,6 +124,8 @@ export default function Units({ step, list, first, project, projectName, q, refr
       {!list.units.length && !list.error && <p className="hint">{list.readAt ? "The game lists no units." : "Waiting for the worker to read the units ..."}</p>}
       </Section>
 
+      <Inbox step={step} list={list} q={q} refresh={refresh} send={send} open={setSel} />
+
       {unit && (
         <Section title="One at a time" help={[
           ["The list", "Pick one to see it, with its gate's log and earlier runs beside it."],
@@ -202,12 +205,6 @@ export default function Units({ step, list, first, project, projectName, q, refr
             )}
           </div>
         </div>
-        </Section>
-      )}
-
-      {list.unmatched.length > 0 && (
-        <Section title="Files that belong to nothing in the list">
-          <div className="sect">{list.unmatched.map(f => <p key={f.file}><code>{f.file}</code> {f.message}</p>)}</div>
         </Section>
       )}
     </>

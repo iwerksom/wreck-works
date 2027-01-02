@@ -28,11 +28,12 @@ export function queueStepGate(db, project, step, briefVersion = null) {
 
 // The game does something for a step or for one unit. It never says whether the
 // work is good: see claimJob and finishJob, which leave the result to the gate.
-export function queueAction(db, project, step, { actionId, unitId = null, input, version = null }) {
+export function queueAction(db, project, step, { actionId, unitId = null, input, version = null, file = null }) {
   const list = (db.units || {})[step.id];
   const unit = unitId === null ? null : list && list.units.find(u => u.id === unitId);
   if (unitId !== null && !unit) throw new Error(`no unit "${unitId}" in the list`);
-  const { action, cmd, input: given } = prepare(step, actionId, unit, input, version);
+  const { action, cmd, input: given } = prepare(step, actionId, unit, input, version, file);
+  if (action.for === "file" && !isLost(list, file)) throw new Error(`the game no longer asks what ${file} is`);
   if (activeAction(db, step.id, unitId)) throw new Error("something is already queued or running here; RESET drops what a stopped worker left behind");
   // You act on what it made, so its last word has been read.
   const agent = agentOf(db, step.id, unitId);
@@ -41,7 +42,7 @@ export function queueAction(db, project, step, { actionId, unitId = null, input,
   if (unit) queueUnitList(db, project, step);
   const job = push(db, project, step, {
     kind: "action", actionId, title: actionTitle(action), cmd, input: given,
-    ...(unit ? { unitId, nextSeen: unit.next ? unit.next.version : null, ...(action.for === "version" ? { useVersion: version } : {}) } : {}),
+    ...(unit ? { unitId, nextSeen: unit.next ? unit.next.version : null, ...(action.for === "version" ? { useVersion: version } : {}), ...(action.for === "file" ? { useFile: file } : {}) } : {}),
   });
   if (hasUnits(step)) queueUnitList(db, project, step);    // what it made, and in which version
   return job;
@@ -51,12 +52,15 @@ export function queueAction(db, project, step, { actionId, unitId = null, input,
 export const activeAction = (db, stepId, unitId) =>
   db.jobs.find(j => j.stepId === stepId && j.kind === "action" && isActive(j) && (unitId === undefined || (j.unitId || null) === unitId)) || null;
 
+const isLost = (list, file) => list.unmatched.some(f => f.file === file);
+
 // Why a queued action may not start any more, or null.
 function actionProblem(db, job) {
   const list = (db.units || {})[job.stepId];
   if (!list || list.error) return "The list of units could not be read, so nothing was done.";
   const unit = list.units.find(u => u.id === job.unitId);
   if (unit && job.useVersion) return keptVersion(unit, job.useVersion) ? null : "The game doesn't have that version any more, so nothing was done.";
+  if (unit && job.useFile) return isLost(list, job.useFile) ? null : "The game no longer asks what that file is, so nothing was done.";
   if (!unit || !isOffered(unit, job.actionId)) return "This can't be done any more, so nothing was done.";
   // Someone looked at one version, so the choice may not land on another.
   if ((unit.next ? unit.next.version : null) !== job.nextSeen) return "The new version was replaced after you chose. Look at it again.";

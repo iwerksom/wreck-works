@@ -250,7 +250,7 @@ export default function Factory() {
                     <span className={"dot " + es} />
                     <span className="name">{s.name}</span>
                     <span className="word">{stepWord(es)}</span>
-                    {n && <span className="count">{n.passed} of {n.made} passed{n.failed ? ` · ${n.failed} failed` : ""} · {n.all - n.made} not made</span>}
+                    {n && <span className="count">{n.passed} of {n.made} passed{n.failed ? ` · ${n.failed} failed` : ""} · {n.all - n.made} not made{units[s.id].unmatched.length ? ` · ${units[s.id].unmatched.length} unknown file${units[s.id].unmatched.length > 1 ? "s" : ""}` : ""}</span>}
                     {busy(status[s.id].action) && <span className="count">action {status[s.id].action.status}</span>}
                     {status[s.id].brief && status[s.id].brief.missing && es !== "passed" && <span className="count">{status[s.id].brief.name} is missing</span>}
                   </button>
