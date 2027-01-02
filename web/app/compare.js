@@ -1,13 +1,13 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import CopyPrompt from "./copy-prompt";
-import Versions from "./versions";
+import SideBySide from "./versions";
 import { redoPrompt } from "../lib/report";
 
-// The version in the game and the one that waits for a choice, side by side,
-// with what can be done about it (`children`). When neither will do, you say
-// what is wrong and take that to an agent. It closes by itself after a choice.
-export default function Compare({ step, unit, did, now, next, projectName, q, onClose, children }) {
+// The version in the game and another one, side by side, with what can be done
+// about it (`children`). When a new version won't do, you say what is wrong and
+// take that to an agent. It closes by itself after a choice.
+export default function Compare({ step, unit, did, now, other, project, projectName, q, onClose, children }) {
   const box = useRef(null);
   const [words, setWords] = useState("");
   const [job, setJob] = useState(null);     // what made the new version
@@ -29,13 +29,13 @@ export default function Compare({ step, unit, did, now, next, projectName, q, on
         <button type="button" className="btn ghost" onClick={() => box.current.close()}>CLOSE</button>
       </header>
       {children}
-      <Versions now={now} next={next} both />
-      <div className="redo">
+      <SideBySide left={now} right={other} />
+      {other.kind === "next" && <div className="redo">
         <label className="ask">Not good enough? Say what is wrong, and give the task to your AI agent
           <textarea rows={3} value={words} onChange={e => setWords(e.target.value)} placeholder="What looks wrong, and where" />
         </label>
-        <CopyPrompt disabled={!words.trim()} text={redoPrompt({ step, unit, job, projectName, words })} />
-      </div>
+        <CopyPrompt disabled={!words.trim()} text={redoPrompt({ step, unit, job, projectName, words, board: { origin: window.location.origin, project } })} />
+      </div>}
     </dialog>
   );
 }

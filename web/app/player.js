@@ -33,11 +33,11 @@ export function usePicture(src) {
 
 // Plays one unit's sheet at its speed in the game. Give it a key that changes
 // with the unit and its version, so a replaced sheet is loaded again.
-export default function Player({ view: latest, title, src }) {
+export default function Player({ view: latest, title, src, hold = false }) {
   // The board is read again every few seconds; the view stays the first one.
   const [view] = useState(latest);
   const { img, err } = usePicture(viewProblem(view) ? null : src);
-  return <Playback view={view} title={title} img={img} err={err} />;
+  return <Playback view={view} title={title} img={img} err={err} hold={hold} />;
 }
 
 // Which frame is on screen, and what moves it. It starts paused, and `hold`

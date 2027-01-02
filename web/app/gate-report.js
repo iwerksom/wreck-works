@@ -4,7 +4,7 @@ import { agentPrompt, fixFor, headline, moreThanShown, readReport } from "../lib
 
 // A gate's run for a person: what it says in short, what is wrong, and what to
 // do. The console itself is beside it. An earlier run gets no task to copy.
-export default function GateReport({ job, step, projectName, earlier }) {
+export default function GateReport({ job, step, projectName, projectId, earlier }) {
   const report = readReport(job.log);
   const bad = report.checks.filter(c => !c.ok);
   const good = report.checks.filter(c => c.ok);
@@ -34,7 +34,7 @@ export default function GateReport({ job, step, projectName, earlier }) {
           {!fixes.length && <p>{job.status === "norun" ? "Remove what stops the gate, then run it again." : bad.length ? "Fix what is listed above, then run the gate again." : "Find the cause in the console, then run the gate again."}</p>}
           {step.manual_recipe && <p>{step.manual_recipe}</p>}
           {step.why && <p><b>Why it matters:</b> {step.why}</p>}
-          <CopyPrompt key={job.id} text={agentPrompt({ job, step, projectName, report })} />
+          <CopyPrompt key={job.id} text={agentPrompt({ job, step, projectName, report, board: { origin: window.location.origin, project: projectId } })} />
         </div>
       )}
     </div>

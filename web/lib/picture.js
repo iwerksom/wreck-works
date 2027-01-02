@@ -16,8 +16,9 @@ function typeOf(buf) {
 
 // Which file of a unit is asked for. A request names a view or a sheet that the
 // game listed, never a file.
-export function fileOf(unit, { which, sheet } = {}) {
+export function fileOf(unit, { which, sheet, version } = {}) {
   if (sheet) return unit.sheets && Object.hasOwn(unit.sheets, sheet) && unit.sheets[sheet] ? unit.sheets[sheet].file : undefined;
+  if (version) return ((unit.versions || []).find(v => v.version === version) || {}).view?.file;
   const view = which === "next" ? unit.next && unit.next.view : unit.view;
   return view ? view.file : undefined;
 }

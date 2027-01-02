@@ -2,34 +2,28 @@
 import { useState } from "react";
 import { Playback, Stage, Transport, usePicture, usePlay } from "./player";
 import { inStep, viewProblem } from "../lib/play";
+import { when } from "../lib/versions";
 
-// Two versions of one thing. Each is { title, note, view, src }. With `both` they
-// play side by side, else one at a time with a switch. When they have the same
-// frames and speed, one set of controls moves both, so the same frame of each is
-// what you compare. `hold` pauses them. Give it a key that changes with either version.
-export default function Versions({ now: latestNow, next: latestNext, both = false, hold = false }) {
-  const [pair] = useState([latestNow, latestNext]);    // the board is read again every few seconds; these stay
-  const [on, setOn] = useState(0);
+const Caption = ({ v }) => <header><h4>{v.title}</h4><span className="note">{[v.at && when(v.at), v.note].filter(Boolean).join(" · ")}</span></header>;
+
+// Two versions of one thing, side by side. Each is { title, at, note, view, src }.
+// When they have the same frames and speed, one set of controls moves both, so the
+// same frame of each is what you compare. Give it a key that changes with either.
+export default function SideBySide({ left, right }) {
+  const [pair] = useState([left, right]);    // the board is read again every few seconds; these stay
   const pictures = [usePicture(viewProblem(pair[0].view) ? null : pair[0].src), usePicture(viewProblem(pair[1].view) ? null : pair[1].src)];
   const together = pictures.every(p => p.img) && inStep(pair[0].view, pair[1].view);
-  const play = usePlay(pair[0].view, together, hold);
-  const shown = both ? [0, 1] : [on];
+  const play = usePlay(pair[0].view, together);
 
   return (
     <div className="versions" data-together>
-      {!both && (
-        <div className="toggle" role="group" aria-label="Which version">
-          {pair.map((v, i) => <button key={i} type="button" aria-pressed={on === i} onClick={() => setOn(i)}>{v.title}</button>)}
-          {pair[on].note && <span className="note">{pair[on].note}</span>}
-        </div>
-      )}
-      <div className={both ? "sidebyside" : undefined}>
-        {shown.map(i => (
+      <div className="sidebyside">
+        {pair.map((v, i) => (
           <div key={i}>
-            {both && <header><h4>{pair[i].title}</h4>{pair[i].note && <span className="note">{pair[i].note}</span>}</header>}
+            <Caption v={v} />
             {together
-              ? <Stage view={pair[i].view} img={pictures[i].img} frame={play.frame} title={pair[i].title} />
-              : <Playback view={pair[i].view} title={pair[i].title} img={pictures[i].img} err={pictures[i].err} hold={hold} />}
+              ? <Stage view={v.view} img={pictures[i].img} frame={play.frame} title={v.title} />
+              : <Playback view={v.view} title={v.title} img={pictures[i].img} err={pictures[i].err} />}
           </div>
         ))}
       </div>

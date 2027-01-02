@@ -4,6 +4,7 @@
 // another form is fine: then the summary says so and points at the console.
 //
 // Pure on purpose, like units.js, so it can be tested directly.
+import { askToReport } from "./agents.js";
 import { statusWord } from "./units.js";
 
 const OURS = /^(\$ |input: |\[exit -?\d+\]$)/;    // lines the worker puts around the output
@@ -62,7 +63,7 @@ export const moreThanShown = check => Math.max(0, (check.count || 0) - check.det
 const TAIL = 60;    // lines of console in the task, when the output named no check
 
 // The task, to paste into an agent that knows nothing about this board.
-export function agentPrompt({ job, step, projectName, report }) {
+export function agentPrompt({ job, step, projectName, report, board = null }) {
   const bad = report.checks.filter(c => !c.ok);
   const norun = job.status === "norun";
   const tail = linesOf(job.log || "").slice(-TAIL);
@@ -83,6 +84,7 @@ export function agentPrompt({ job, step, projectName, report }) {
       "If something can be fixed in more than one way and the choice changes the game, ask me.",
       "Run the command again when you are done, and tell me what you changed and what it says now.",
     ].join("\n"),
+    askToReport(board, step.id),
   ];
   return parts.filter(Boolean).join("\n\n") + "\n";
 }
@@ -91,7 +93,7 @@ const sheetLine = (what, view) => view && `${what}: ${view.file} (a sheet of ${v
 
 // The task when a new version is not good enough, in the words of the person who
 // looked at it. `job` is the action that made the version, when it is known.
-export function redoPrompt({ step, unit, job, projectName, words }) {
+export function redoPrompt({ step, unit, job, projectName, words, board = null }) {
   const next = unit.next || {};
   const tail = job ? linesOf(job.log || "").slice(-TAIL) : [];
   return [
@@ -106,5 +108,6 @@ export function redoPrompt({ step, unit, job, projectName, words }) {
       "Leave the result as a new version that waits for my choice. Don't put it in the game: I compare them on the board.",
       "Tell me what you changed, and what I should look at.",
     ].join("\n"),
+    askToReport(board, step.id, unit.id),
   ].filter(Boolean).join("\n\n") + "\n";
 }

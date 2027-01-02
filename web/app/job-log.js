@@ -3,8 +3,8 @@ import { useEffect, useState } from "react";
 import { Duo } from "./duo";
 import GateReport from "./gate-report";
 import { statusWord } from "../lib/units";
+import { when } from "../lib/versions";
 
-const when = t => new Date(t).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
 const word = run => (run.status === "done" ? (run.kind === "llm" ? "proposal saved" : run.kind === "action" ? "finished" : "passed") : statusWord(run.status));
 const dot = run => (run.status === "done" ? (run.kind === "action" ? "done" : "passed") : run.status === "cancelled" ? "todo" : run.status);
 const KINDS = { review: "Sign-off", llm: "LLM step" };
@@ -14,8 +14,11 @@ const nameOf = run => (run.accepted ? "Accepted, then gate" : run.title || KINDS
 // last, and a list of them all. `current` is the unit's version now. With kind
 // "action" it shows what the game was asked to do instead of the gate. With
 // `report` ({ step, projectName }) a gate's run gets a summary, left of its console.
-export default function JobLog({ id, status, step, unit = null, current = null, kind = null, q, none = "Not run yet.", report = null }) {
-  const [runs, setRuns] = useState([]);
+// With `version` it is about the runs that judged that one version.
+export default function JobLog({ id, status, step, unit = null, current = null, kind = null, q, none = "Not run yet.", report = null, version = null }) {
+  const [all, setRuns] = useState([]);
+  const [every, setEvery] = useState(false);   // also the runs of other versions
+  const runs = version && !every ? all.filter(r => r.version === version || r.id === id) : all;
   const [pick, setPick] = useState(null);     // an earlier run, or null for the last one
   const [job, setJob] = useState(null);
   const show = pick || id || (runs[0] ? runs[0].id : null);   // after a RESET there is no result, but still a history
@@ -42,7 +45,7 @@ export default function JobLog({ id, status, step, unit = null, current = null, 
   }, [show, id, status, active, q]);
 
   const ready = job && job.id === show;
-  if (!show) return <div className="sect runs"><p>{none}</p></div>;
+  if (!show) return <div className="sect runs"><p>{none}</p>{version && all.length > 0 && <button className="link" onClick={() => setEvery(true)}>Show the runs of every version</button>}</div>;
   const runsBox = (
     <div className="sect runs">
       <h3>
@@ -53,6 +56,7 @@ export default function JobLog({ id, status, step, unit = null, current = null, 
       {ready && job.accepted && <p>Accepted by {job.accepted.by}: {job.accepted.why}</p>}
       {ready && current && job.version && job.version !== current && <p>This run judged another version of the file.</p>}
       <div className="log">{ready ? job.log || "(no output yet)" : "Reading the log ..."}</div>
+      {version && all.length > runs.length && <button className="link" onClick={() => setEvery(true)}>Show the runs of every version</button>}
       <h4>{runs.length === 1 ? "1 run" : `All ${runs.length} runs`}</h4>
       <div className="runlist">
         {runs.map(r => (

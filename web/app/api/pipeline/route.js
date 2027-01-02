@@ -5,6 +5,7 @@ import { projectFrom } from "../../../lib/projects";
 import { hasUnits, stepStatus, unitStates } from "../../../lib/units";
 import { readBrief, statusWithBrief } from "../../../lib/brief";
 import { outOfDate } from "../../../lib/inputs";
+import { agentOf } from "../../../lib/agents";
 import { workerLastSeen } from "../../../lib/presence";
 
 export const dynamic = "force-dynamic";
@@ -47,6 +48,7 @@ export async function GET(req) {
       note: st.note || null,
       lastJobId: hasUnits(s) ? null : st.lastJobId || null,
       changed: own[s.id] === "outdated" ? stale[s.id] : null,
+      agent: agentOf(db, s.id),
       action: did ? { status: did.status, jobId: did.id } : null,
       ready: s.depends_on.every(d => own[d] === "passed") && !(briefs[s.id] && briefs[s.id].missing),
       brief: briefs[s.id] || null,

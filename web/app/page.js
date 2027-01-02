@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import NewProject from "./new-project";
 import Actions, { busy } from "./actions";
+import AgentNews from "./agent-news";
 import Units, { countUnits } from "./units";
 import JobLog from "./job-log";
 import Brief, { Past } from "./brief";
@@ -291,6 +292,7 @@ export default function Factory() {
               {helpText}
 
               <Section title="About this step">{about}</Section>
+              <AgentNews agent={st.agent} step={step} q={q} refresh={refresh} />
               {st.brief && <Brief brief={st.brief} />}
 
               {llmStream !== null && (
@@ -306,7 +308,7 @@ export default function Factory() {
                 <Units step={step} list={units[step.id]} first={first} project={data.project.id} projectName={data.project.name} q={q} refresh={refresh} />
               ) : (
                 <Section title={step.gate.kind === "review" ? "Sign-offs" : step.actions ? "Gate runs" : "Runs"}>
-                  <JobLog id={st.lastJobId} status={st.status} step={step.id} q={q} report={{ step, projectName: data.project.name }} none={step.gate.kind === "review" ? "Not signed off on this board yet." : undefined} />
+                  <JobLog id={st.lastJobId} status={st.status} step={step.id} q={q} report={{ step, projectName: data.project.name, projectId: data.project.id }} none={step.gate.kind === "review" ? "Not signed off on this board yet." : undefined} />
                 </Section>
               )}
               {st.brief && st.brief.past && <Past name={st.brief.past.name || "Earlier"} step={step.id} q={q} />}
