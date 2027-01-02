@@ -64,3 +64,14 @@ test("the prompt for another try holds the person's words, both sheets and what 
   for (const part of ["\"X: walk\"", "wrong with it: the shoes are white\n", "In the game now: a.jpg", "The new version: b.jpg", "repair x walk\nIt said:\n1035 px", "waits for my choice"]) assert.ok(text.includes(part), part);
   assert.ok(redoPrompt({ step, unit, job: null, projectName: "G", words: "x" }).includes("b.jpg"));
 });
+
+test("a failed unit gets its own task, with the fix for its fault and the person's words", () => {
+  const unit = { id: "theo/worry", title: "Theo: worry", message: "Candidate for a retake", view: { file: "w.jpg", frames: 9, columns: 3, cell: [10, 20] } };
+  const j = job("FAIL theo/worry\n  still: at most 3.7\n");
+  const ask = more => agentPrompt({ job: j, step: { ...step, gate: { ...step.gate, fixes: { still: "Make a new clip." } } }, projectName: "G", report: readReport(j.log), unit, faults: [{ rule: "still", what: "x" }], ...more });
+  const text = ask({ words: " more fear " });
+  for (const part of ['"Theo: worry" failed the gate "Repository checks" in G', "know: more fear\n", "In the game now: w.jpg", "Candidate for a retake", "about still: Make a new clip.", "- still: at most 3.7", "costs money"]) assert.ok(text.includes(part), part);
+  assert.ok(!ask({}).includes("What I want you to know"));
+  assert.ok(ask({ board: { origin: "http://localhost:3100", project: "g" } }).includes("&unit=theo%2Fworry"));
+  assert.ok(!agentPrompt({ job: j, step, projectName: "G", report: readReport(j.log) }).includes("costs money"));
+});

@@ -4,6 +4,7 @@ import Actions, { DoneBefore } from "./actions";
 import AgentNews from "./agent-news";
 import Accept from "./accept";
 import Compare from "./compare";
+import FixUnit from "./fix-unit";
 import { Duo, Pane } from "./duo";
 import JobLog from "./job-log";
 import Section from "./section";
@@ -120,6 +121,7 @@ export default function Units({ step, list, first, project, projectName, q, refr
           ["PLAY", "Plays the clip at its speed in the game. Space does the same, except while you type."],
           ["Version", "Appears when the game kept more than one. Pick one to see it, with the gate runs that judged it. What is in the game does not change until you put a version back."],
           ["COMPARE AND CHOOSE", "Appears when a new version waits. Shows it beside the one in the game, with what you can do about it, and a prompt to copy when it is not good enough."],
+          ["COPY PROMPT", "Appears when the open one failed. Copies a task for your AI agent, with what the gate found and what you add yourself."],
           ["ACCEPT ONLY THIS ONE", "Appears when the open one failed. Does the same as ACCEPT KNOWN ISSUES above, for this one alone."],
           ["RUN GATE ON THIS ONE", "Checks the open one again, for example after you replaced its file."],
         ]}>
@@ -172,6 +174,7 @@ export default function Units({ step, list, first, project, projectName, q, refr
                   </div>
                 )}>
                   {!isGame && <p className="note">The gate judges what is in the game. {kept ? "Put this version back to run it again." : "Use this version first, then run it."}</p>}
+                  {isGame && ["failed", "norun"].includes(now.status) && !(other && other.kind === "next") && <FixUnit key={"fix" + unit.id + shown.version} step={step} unit={unit} state={now} project={project} projectName={projectName} q={q} />}
                   <JobLog key={unit.id + shown.version} id={many ? (isGame && now.status !== "outdated" ? now.jobId : judged && judged.jobId) : now.jobId} status={shownStatus} step={step.id} unit={unit.id} current={many ? shown.version : unit.version} version={many ? shown.version : null} q={q}
                     none={many ? "The gate has not judged this version." : undefined} />
                 </Pane>

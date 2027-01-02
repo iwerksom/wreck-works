@@ -62,14 +62,17 @@ export const moreThanShown = check => Math.max(0, (check.count || 0) - check.det
 
 const TAIL = 60;    // lines of console in the task, when the output named no check
 
-// The task, to paste into an agent that knows nothing about this board.
-export function agentPrompt({ job, step, projectName, report, board = null }) {
+// The task, to paste into an agent that knows nothing about this board. With
+// `unit` it is about that one, with its `faults` and what the person added.
+export function agentPrompt({ job, step, projectName, report, board = null, unit = null, faults = [], words = "" }) {
   const bad = report.checks.filter(c => !c.ok);
   const norun = job.status === "norun";
   const tail = linesOf(job.log || "").slice(-TAIL);
   const parts = [
-    `The gate "${step.name}" ${norun ? "could not run" : statusWord(job.status)} in ${projectName}. ${norun ? "Find out what stops it, and fix that." : "Find the cause and fix it."}`,
+    `${unit ? `"${unit.title || unit.id}" ${norun ? "could not be checked by" : "failed"} the gate "${step.name}"` : `The gate "${step.name}" ${norun ? "could not run" : statusWord(job.status)}`} in ${projectName}. ${norun ? "Find out what stops it, and fix that." : "Find the cause and fix it."}`,
     [`Project folder: ${job.cwd}`, `Command, from that folder: ${job.cmd}`, `Exit code: ${job.exitCode}`, `It passes when: ${step.gate.criteria}`].join("\n"),
+    words.trim() && `What I want you to know: ${words.trim()}`,
+    unit && [`Its id in the game's list: ${unit.id}`, sheetLine("In the game now", unit.view), unit.message].filter(Boolean).join("\n"),
     step.why && `Why this gate exists: ${step.why}`,
     step.manual_recipe && `How the step is done: ${step.manual_recipe}`,
     ...(!norun && bad.length ? bad.map(c => [
@@ -78,13 +81,16 @@ export function agentPrompt({ job, step, projectName, report, board = null }) {
       moreThanShown(c) > 0 && `- and ${moreThanShown(c)} more, which the gate did not print`,
       fixFor(step, c) && `What to do: ${fixFor(step, c)}`,
     ].filter(Boolean).join("\n")) : [tail.length ? `The end of the console output:\n${tail.join("\n")}` : "It printed nothing."]),
+    faults.map(f => fixFor(step, { name: f.rule }) && `What to do about ${f.rule}: ${fixFor(step, { name: f.rule })}`).filter(Boolean).join("\n"),
     [
       "Run the command first: the files may have changed since this result.",
       "Fix the cause, not the gate: don't loosen a check, and don't accept a fault on my behalf.",
       "If something can be fixed in more than one way and the choice changes the game, ask me.",
+      unit && "If it can't be repaired and has to be made again, say so. Ask me before anything that costs money or credits, and show me what you would ask for.",
+      unit && "Keep a copy of the version in the game before you replace it.",
       "Run the command again when you are done, and tell me what you changed and what it says now.",
-    ].join("\n"),
-    askToReport(board, step.id),
+    ].filter(Boolean).join("\n"),
+    askToReport(board, step.id, unit && unit.id),
   ];
   return parts.filter(Boolean).join("\n\n") + "\n";
 }

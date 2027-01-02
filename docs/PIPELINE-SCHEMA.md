@@ -174,6 +174,9 @@ FAIL deeds: 3
 
 `gate.fixes` is optional, and says what to do per check. Without it the summary shows the step's `manual_recipe` and `why`.
 
+A unit that failed always gets a "What to do" with COPY PROMPT, also when the game has no action for it. There `gate.fixes` goes by the
+`rule` of the fault, such as `still`.
+
 ```jsonc
 "gate": {
   "fixes": { "deeds": "Add the deed to data/deeds, or correct its name in the script." }
