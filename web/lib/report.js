@@ -69,6 +69,13 @@ const lookFirst = (step, faults) => [
   step.gate.accept && faults.length > 0 && "If it is good enough, change nothing, suggest that I accept it, with a reason, and stop. Never accept it yourself.",
 ].filter(Boolean).join(" ");
 
+// What only this game knows, in its own words (`agent_rules`: a text or a list).
+// It comes last, and can't switch off what every prompt says.
+const ownRules = (step, projectName) => {
+  const rules = [step.agent_rules].flat().filter(r => typeof r === "string" && r.trim());
+  return rules.length > 0 && [`Rules for this step in ${projectName}. They add to what is above, and never replace it:`, ...rules.map(r => `- ${r.trim()}`)].join("\n");
+};
+
 // The task, to paste into an agent that knows nothing about this board. With
 // `unit` it is about that one, with its `faults` and what the person added.
 export function agentPrompt({ job, step, projectName, report, board = null, unit = null, faults = [], words = "" }) {
@@ -98,6 +105,7 @@ export function agentPrompt({ job, step, projectName, report, board = null, unit
       unit && "Keep a copy of the version in the game before you replace it.",
       "Run the command again when you are done, and tell me what you changed, what it says now and what you could not test.",
     ].filter(Boolean).join("\n"),
+    ownRules(step, projectName),
     askToReport(board, step.id, unit && unit.id),
   ];
   return parts.filter(Boolean).join("\n\n") + "\n";
@@ -133,6 +141,7 @@ export function actionPrompt({ job, step, unit, faults = [], words = "", project
       "If a command can't mend it, such as when it needs a new clip, let the action prepare that for me. It may not spend money or credits by itself.",
       "Test it on a copy, and don't change what is in the game. Then tell me what you added, what you could not test and what I should press.",
     ].join("\n"),
+    ownRules(step, projectName),
     askToReport(board, step.id, unit.id),
   ].filter(Boolean).join("\n\n") + "\n";
 }
@@ -156,6 +165,7 @@ export function redoPrompt({ step, unit, job, projectName, words, board = null }
       "Leave the result as a new version that waits for my choice. Don't put it in the game: I compare them on the board.",
       "Tell me what you changed, and what I should look at.",
     ].join("\n"),
+    ownRules(step, projectName),
     askToReport(board, step.id, unit.id),
   ].filter(Boolean).join("\n\n") + "\n";
 }

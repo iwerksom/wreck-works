@@ -58,6 +58,7 @@ recipe prose inside them.
   "llm_recipe": "...",            // the prompt, when an LLM does this step
   "manual_recipe": "...",         // instructions, when a human does it
   "actions": [ /* optional: what the game can do here, see below */ ],
+  "agent_rules": ["..."],         // optional: what an AI agent has to know here, see below
   "gate": {
     "kind": "automated",          // "automated" | "review"
     "cmd": "node test/calibrate.js",
@@ -203,6 +204,20 @@ curl -s "http://localhost:3100/api/agent?project=the-margin&step=walks&unit=lee%
 - `state` is `working`, `done` or `stopped`. After `done` and `stopped` the board reads the list of units again, so a new version shows.
 - It is news and nothing more: it never changes a status, and only the gate says whether the work is good.
 - After 30 minutes without a word the board says that nothing was heard. A person can dismiss the message.
+
+What every game needs is in the prompts already: look at the work first, leave the gate alone, never accept a fault, and ask before spending
+money. What only this game knows goes in the step's `agent_rules`, a text or a list of them:
+
+```jsonc
+"agent_rules": [
+  "Judge a move at game speed, not only frame by frame.",
+  "The clips are not in git. A test copy must include them."
+]
+```
+
+- They are added to the end of every prompt that the board copies for that step. They add to the rest, and never replace it.
+- Use them for what names a file, a tool or a kind of fault. What holds for the whole project belongs in its own instructions for agents, such
+  as `CLAUDE.md`.
 
 ## A step that needs a brief
 
