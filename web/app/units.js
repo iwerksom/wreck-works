@@ -9,6 +9,7 @@ import { Duo, Pane } from "./duo";
 import JobLog from "./job-log";
 import Section from "./section";
 import Player from "./player";
+import { buttonsFor } from "../lib/offers";
 import { isDue, statusWord } from "../lib/units";
 import { labelOf, versionsOf, when } from "../lib/versions";
 
@@ -72,6 +73,11 @@ export default function Units({ step, list, first, project, projectName, q, refr
   const judged = shown && Object.hasOwn(now.judged, shown.version) ? now.judged[shown.version] : null;
   const shownStatus = !unit ? null : !inGame || isGame ? now.status : judged ? judged.status : "todo";
   const many = versions.length > 1;
+  // "What to do" is for what is in the game, unless a new version waits: then the comparison is the next step.
+  const toFix = isGame && ["failed", "norun"].includes(now.status) && !(other && other.kind === "next");
+  // For a failed one, everything that helps is there: what the game says about it, and what mends it.
+  const fixThere = toFix && now.status === "failed";
+  const mends = fixThere && buttonsFor(step, { unit, place: "fix" }).length > 0;
 
   const groups = new Map();
   for (const u of list.units) {
@@ -121,7 +127,7 @@ export default function Units({ step, list, first, project, projectName, q, refr
           ["PLAY", "Plays the clip at its speed in the game. Space does the same, except while you type."],
           ["Version", "Appears when the game kept more than one. Pick one to see it, with the gate runs that judged it. What is in the game does not change until you put a version back."],
           ["COMPARE AND CHOOSE", "Appears when a new version waits. Shows it beside the one in the game, with what you can do about it, and a prompt to copy when it is not good enough."],
-          ["COPY PROMPT", "Appears when the open one failed. Copies a task for your AI agent, with what the gate found and what you add yourself."],
+          ["COPY PROMPT", "Appears when the open one failed. Copies a task for your AI agent, with what the gate found and what you add yourself. When the game can mend it, that button is beside it, and is the one to try first."],
           ["ACCEPT ONLY THIS ONE", "Appears when the open one failed. Does the same as ACCEPT KNOWN ISSUES above, for this one alone."],
           ["RUN GATE ON THIS ONE", "Checks the open one again, for example after you replaced its file."],
         ]}>
@@ -148,11 +154,11 @@ export default function Units({ step, list, first, project, projectName, q, refr
           <div className="unitbody">
             <AgentNews agent={now.agent} step={step} unit={unit} q={q} refresh={refresh} />
             <Duo>
-              <Pane title={unit.title || unit.id} status={{ is: shownStatus, word: statusWord(shownStatus) }} note={isGame || !inGame ? unit.message || (shown && shown.note) : shown.note}
+              <Pane title={unit.title || unit.id} status={{ is: shownStatus, word: statusWord(shownStatus) }} note={fixThere && unit.message ? null : isGame || !inGame ? unit.message || (shown && shown.note) : shown.note}
                 actions={
                   <div className="unitactions">
                     {other && <div className="btnrow"><button className="btn purple" title="See both side by side" onClick={() => setComparing(unit.id)}>{other.kind === "next" ? "COMPARE AND CHOOSE ..." : "COMPARE WITH THE GAME ..."}</button></div>}
-                    {!(other && other.kind === "next") && <Actions key={unit.id + kept} {...actions} version={kept} />}
+                    {!(other && other.kind === "next") && <Actions key={unit.id + kept} {...actions} version={kept} place={fixThere ? "view" : null} />}
                   </div>
                 }>
                 {many && (
@@ -174,7 +180,7 @@ export default function Units({ step, list, first, project, projectName, q, refr
                   </div>
                 )}>
                   {!isGame && <p className="note">The gate judges what is in the game. {kept ? "Put this version back to run it again." : "Use this version first, then run it."}</p>}
-                  {isGame && ["failed", "norun"].includes(now.status) && !(other && other.kind === "next") && <FixUnit key={"fix" + unit.id + shown.version} step={step} unit={unit} state={now} project={project} projectName={projectName} q={q} />}
+                  {toFix && <FixUnit key={"fix" + unit.id + shown.version} step={step} unit={unit} state={now} project={project} projectName={projectName} q={q} message={fixThere ? unit.message : ""} fix={mends ? <Actions {...actions} place="fix" /> : null} />}
                   <JobLog key={unit.id + shown.version} id={many ? (isGame && now.status !== "outdated" ? now.jobId : judged && judged.jobId) : now.jobId} status={shownStatus} step={step.id} unit={unit.id} current={many ? shown.version : unit.version} version={many ? shown.version : null} q={q}
                     none={many ? "The gate has not judged this version." : undefined} />
                 </Pane>

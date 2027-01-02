@@ -13,4 +13,16 @@ export const isForVersion = action => action.for === "version";
 // The game's list says what can be done for a unit now.
 export const isOffered = (unit, id) => Array.isArray(unit.actions) && unit.actions.includes(id);
 
+// Which buttons to show: for the whole step, for one unit, or for one of the
+// versions it kept. `place` picks a part of a unit's: "fix" is those that mend a
+// fault, which go in "What to do" when it failed, and "view" is all the others.
+export function buttonsFor(step, { unit = null, version = null, place = null } = {}) {
+  return actionsOf(step).filter(a => {
+    if (isForUnit(step, a) !== Boolean(unit)) return false;
+    if (!unit) return true;
+    if (version) return isForVersion(a);
+    return !isForVersion(a) && isOffered(unit, a.id) && (!place || (a.place === "fix") === (place === "fix"));
+  });
+}
+
 export const actionTitle = action => action.title || action.id;

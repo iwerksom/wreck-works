@@ -119,6 +119,8 @@ button { font-family: inherit; cursor: pointer; }
 .btn:hover:not(:disabled) { background: rgba(40, 90, 70, 0.5); }
 .btn:disabled { opacity: 0.35; cursor: default; }
 .btn.purple { background: rgba(80, 50, 130, 0.3); color: var(--purple); border-color: rgba(185, 138, 255, 0.4); }
+.btn.main { background: var(--purple); color: #140c22; border-color: var(--purple); font-weight: 700; }
+.btn.main:hover:not(:disabled) { background: #cdaaff; }
 .btn.red { background: rgba(90, 40, 35, 0.3); color: var(--red); border-color: rgba(255, 143, 124, 0.4); }
 .btn.ghost { background: transparent; color: var(--muted); border-color: var(--line); }
 select {
@@ -321,6 +323,10 @@ ul.legend li { display: flex; align-items: center; gap: 9px; font-size: 12px; }
 .report p b { color: var(--ink); }
 .report .todo { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
 .report .btnrow { align-items: center; }
+.report summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.report details > p { margin-top: 8px; }
+.nextstep { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin: 12px 0; }
+.nextstep > .ask, .nextstep > .unitactions:has(.actionform, .uniterr) { flex-basis: 100%; }
 .copied { font-size: 13px; color: var(--teal); }
 
 /* what a step needs to know first, such as the coming playtest */

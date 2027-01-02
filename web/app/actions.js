@@ -4,7 +4,7 @@ import { useState } from "react";
 import JobLog from "./job-log";
 import Section from "./section";
 import { statusWord } from "../lib/units";
-import { actionTitle, isForUnit, isForVersion, isOffered, actionsOf } from "../lib/offers";
+import { actionTitle, buttonsFor } from "../lib/offers";
 
 // Only an action that asks something needs the form, and it is large.
 const ActionForm = dynamic(() => import("./action-form"), { ssr: false, loading: () => <p className="hint">Opening the form ...</p> });
@@ -14,14 +14,14 @@ export const busy = did => Boolean(did) && (did.status === "queued" || did.statu
 // What the game can do for a step, or for one unit: a button per action and the
 // form of the one you opened. A step gets a section with what was done before; for
 // a unit that is DoneBefore, so that the page decides where it goes. With `version`,
-// one that the game kept, it has the actions for that version.
-export default function Actions({ step, unit = null, version = null, did, pictureOf, q, refresh }) {
+// one that the game kept, it has the actions for that version, and with `place` only
+// those that belong there (see buttonsFor).
+export default function Actions({ step, unit = null, version = null, place = null, did, pictureOf, q, refresh }) {
   const [open, setOpen] = useState(null);    // the action whose form is open
   const [err, setErr] = useState(null);
   const [sent, setSent] = useState(null);    // what the last form held, for when it didn't work
-  const mine = actionsOf(step).filter(a => isForUnit(step, a) === Boolean(unit));
-  const now = unit ? mine.filter(a => (version ? isForVersion(a) : !isForVersion(a) && isOffered(unit, a.id))) : mine;
-  if (!mine.length || (unit && !now.length)) return null;
+  const now = buttonsFor(step, { unit, version, place });
+  if (!now.length) return null;
 
   const valuesOf = action => (unit && unit.values ? unit.values[action.id] : undefined);
   // What you filled in isn't lost when the command fails, unless the game's own answer changed since.
@@ -51,7 +51,7 @@ export default function Actions({ step, unit = null, version = null, did, pictur
     <>
       <div className="btnrow">
         {now.map(a => (
-          <button key={a.id} className="btn purple action" title={a.help} disabled={busy(did)} aria-expanded={a.input ? open === a.id : undefined}
+          <button key={a.id} className={`btn ${place === "fix" ? "main" : "purple"} action`} title={a.help} disabled={busy(did)} aria-expanded={a.input ? open === a.id : undefined}
             onClick={() => (a.input ? setOpen(open === a.id ? null : a.id) : send(a))}>{actionTitle(a)}{a.input ? " ..." : ""}</button>
         ))}
       </div>

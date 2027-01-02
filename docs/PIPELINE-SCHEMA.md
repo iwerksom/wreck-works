@@ -121,6 +121,10 @@ command, and the board draws the button, the form and the log. So a game's tool 
   Schema describes data; `ui` names the widget for what a plain field can't do. A widget is part of the board, and is named after what it
   does, never after a game. There is one so far, [`frames`](#picking-frames). The text on the form's button is
   `"ui:submitButtonOptions": { "submitText": "Save in the game" }`; without it, it is the action's title.
+- **`place`** is optional, and says where a unit's button goes. `"fix"` is for an action that mends a fault, such as a repair or a new take:
+  when the unit failed, it is the first button in "What to do", before COPY PROMPT. `"view"` is the same as leaving it out: beside the
+  picture. Leave it out for a choice between two versions, which is in the comparison, and for putting an earlier one back. A unit that
+  has not failed has all its buttons beside the picture.
 - It runs like a gate: in the project's folder, on the worker, with its own log and history. The [exit codes](#exit-codes) mean the same, and
   **3 means that a person has to choose first**. Then offer the choices as actions.
 - While one is queued or running, the step can't be signed off as passed. A gate that is queued meanwhile waits for it.
@@ -175,7 +179,8 @@ FAIL deeds: 3
 `gate.fixes` is optional, and says what to do per check. Without it the summary shows the step's `manual_recipe` and `why`.
 
 A unit that failed always gets a "What to do" with COPY PROMPT, also when the game has no action for it. There `gate.fixes` goes by the
-`rule` of the fault, such as `still`.
+`rule` of the fault, such as `still`. The unit's `message` is shown there too, so let it say what the next step is. It then takes the place of
+the step's `manual_recipe`, which is folded away.
 
 ```jsonc
 "gate": {
