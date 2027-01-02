@@ -5,7 +5,7 @@ import os from "os";
 import path from "path";
 import { lookAtInputs, outOfDate } from "../lib/inputs.js";
 import { claimJob, finishJob, queueAction, queueStepGate, queueUnitList, resetStep, runsOf, signOff } from "../lib/jobs.js";
-import { buttonsFor, stepsAfter } from "../lib/offers.js";
+import { buttonsFor, choicesFor, stepsAfter } from "../lib/offers.js";
 import { stepStatus, unitStates } from "../lib/units.js";
 
 function game(t, files) {
@@ -229,4 +229,14 @@ test("the steps of an action stay when its button is gone", () => {
   assert.equal(stepsAfter(s, gone, did, 1000 + 25 * 3600 * 1000), null, "a day later it is old news");
   assert.equal(stepsAfter(s, { ...gone, actions: ["use"] }, did, 2000), null, "the button has them");
   for (const other of [null, { ...did, status: "failed" }, { ...did, status: "running" }, { ...did, actionId: "plain" }, { ...did, actionId: "removed" }]) assert.equal(stepsAfter(s, gone, other, 2000), null);
+});
+
+test("the compare window puts a choice under the picture it chooses", () => {
+  const s = { id: "s", units: "list", actions: [{ id: "use" }, { id: "keep_old" }, { id: "speed", input: {} }, { id: "back", for: "version" }] };
+  const unit = { id: "u", actions: ["use", "keep_old", "speed"] };
+  const ids = other => choicesFor(s, unit, other).map(side => side.map(a => a.id));
+  assert.deepEqual(ids({ kind: "next", version: "n" }), [["keep_old"], ["use"]]);
+  assert.deepEqual(ids({ kind: "kept", version: "a" }), [[], ["back"]]);
+  assert.deepEqual(ids(undefined), [[], []]);
+  assert.deepEqual(choicesFor(s, { id: "u", actions: [] }, { kind: "next", version: "n" }), [[], []], "only what the game offers");
 });

@@ -406,6 +406,9 @@ The list says for each unit which of the step's [actions](#actions) make sense n
 - **`next`** is a version that waits for a person's choice. It needs a `version` of its own. The page switches between it and the one in the
   game, and **COMPARE AND CHOOSE** opens a window with the two side by side and the unit's actions. With the same `frames`, `fps` and
   `loop`, one set of controls moves both. `title` is its heading, and `message` a short note beside it.
+- In that window an action called **`keep_old`** has its button under the version in the game, and one called **`use`** under the new one. A
+  click on the picture does the same as its button. Both need to be without `input`; other actions are below the pictures. The window stays
+  open after a choice, says how it went, and closes with CLOSE or Esc.
 - In that window a person can also say what is wrong with the new version. **COPY PROMPT** puts those words in a task for an AI agent, with
   both sheets and the last action's command and output. To try again on the board itself, offer an action with an [`input`](#actions).
 - **`versions`** and **`at`** give a person more than one version to go back to. See [earlier versions](#earlier-versions).

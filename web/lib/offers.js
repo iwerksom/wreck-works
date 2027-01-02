@@ -28,6 +28,17 @@ export function buttonsFor(step, { unit = null, version = null, place = null } =
   });
 }
 
+// The buttons that belong to one of the two pictures in the compare window: [those
+// under the one in the game, those under the other]. Beside a new version, "keep_old"
+// chooses the one in the game and "use" the new one. An earlier version has its own.
+// An action that asks something needs its form, so it stays apart.
+export function choicesFor(step, unit, other) {
+  if (!other) return [[], []];
+  if (other.kind === "kept") return [[], buttonsFor(step, { unit, version: other.version }).filter(a => !a.input)];
+  const named = id => buttonsFor(step, { unit }).filter(a => a.id === id && !a.input);
+  return [named("keep_old"), named("use")];
+}
+
 // What a person still has to do after an action, when its button is gone and its
 // steps with it. null when it didn't work, while the button is there, and after a
 // day: by then it is done, or forgotten.

@@ -81,8 +81,10 @@ export function usePlay(view, ready, hold = false) {
 
 const marksAt = (marks, frame) => marks.filter(m => m.frame === frame).map(m => m.name);
 
-// One frame of a sheet. `img` is null until the picture is there.
-export function Stage({ view, img, frame, title }) {
+// One frame of a sheet. `img` is null until the picture is there. With `pick`,
+// { does, onPick, on }, a click on it chooses it; the button that does the same is
+// the page's, so the keyboard has that one.
+export function Stage({ view, img, frame, title, pick = null }) {
   const canvas = useRef(null);
   const marks = useMemo(() => marksOf(view), [view]);
   useEffect(() => {
@@ -93,7 +95,7 @@ export function Stage({ view, img, frame, title }) {
     g.drawImage(img, ...cellOf(view, frame), w, h, 0, 0, w, h);
   }, [img, view, frame]);
   return (
-    <div className="stage">
+    <div className={"stage" + (pick && pick.onPick ? " pick" : "") + (pick && pick.on ? " picked" : "")} title={pick && pick.onPick ? pick.does : undefined} onClick={(pick && pick.onPick) || undefined}>
       <canvas ref={canvas} width={view.cell[0]} height={view.cell[1]} className={marksAt(marks, frame).length ? "marked" : ""} role="img" aria-label={title} />
     </div>
   );
@@ -126,14 +128,14 @@ export function Transport({ view, play, ready }) {
 
 // The playing itself. The view may change while it plays, as it does when you
 // pick frames. `img` is null until the picture is there.
-export function Playback({ view, title, img, err = null, hold = false }) {
+export function Playback({ view, title, img, err = null, hold = false, pick = null }) {
   const bad = useMemo(() => viewProblem(view) || (img && sheetProblem(view, img.naturalWidth, img.naturalHeight)), [view, img]);
   const ready = Boolean(img) && !bad;
   const play = usePlay(view, ready, hold);
   if (bad || err) return <p className="hint">No picture: {bad || err}</p>;
   return (
     <div className="player">
-      <Stage view={view} img={img} frame={play.frame} title={title} />
+      <Stage view={view} img={img} frame={play.frame} title={title} pick={pick} />
       <Transport view={view} play={play} ready={ready} />
     </div>
   );

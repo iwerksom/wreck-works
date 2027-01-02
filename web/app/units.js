@@ -68,8 +68,7 @@ export default function Units({ step, list, first, project, projectName, q, refr
   const isGame = shown === inGame;
   // What to put beside the one in the game: what you look at, or else what waits for a choice.
   const other = inGame && (isGame ? versions.find(v => v.kind === "next") : shown);
-  const wide = Boolean(other) && comparing === unit.id;
-  useEffect(() => { if (!other) setComparing(null); }, [Boolean(other)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const wide = Boolean(unit) && comparing === unit.id;    // until you close it, also when nothing is left to choose
   const actions = unit && { step, unit, did: now.action, pictureOf: sheet => pictureOf({ sheet }), q, refresh };
   const kept = shown && shown.kind === "kept" ? shown.version : null;
   const judged = shown && Object.hasOwn(now.judged, shown.version) ? now.judged[shown.version] : null;
@@ -203,9 +202,7 @@ export default function Units({ step, list, first, project, projectName, q, refr
               </div>
             </Duo>
             {wide && (
-              <Compare key={unit.id + inGame.version + other.version} step={step} unit={unit} did={now.action} now={inGame} other={other} project={project} projectName={projectName} q={q} onClose={() => setComparing(null)}>
-                <Actions {...actions} version={other.kind === "kept" ? other.version : null} />
-              </Compare>
+              <Compare key={unit.id} step={step} unit={unit} did={now.action} now={inGame} other={other} actions={actions} project={project} projectName={projectName} q={q} refresh={refresh} onClose={() => setComparing(null)} />
             )}
           </div>
         </div>
