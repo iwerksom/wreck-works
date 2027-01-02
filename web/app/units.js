@@ -127,7 +127,7 @@ export default function Units({ step, list, first, project, projectName, q, refr
           ["PLAY", "Plays the clip at its speed in the game. Space does the same, except while you type."],
           ["Version", "Appears when the game kept more than one. Pick one to see it, with the gate runs that judged it. What is in the game does not change until you put a version back."],
           ["COMPARE AND CHOOSE", "Appears when a new version waits. Shows it beside the one in the game, with what you can do about it, and a prompt to copy when it is not good enough."],
-          ["COPY PROMPT", "Appears when the open one failed. Copies a task for your AI agent, with what the gate found and what you add yourself. When the game can mend it, that button is beside it, and is the one to try first."],
+          ["What to do", "Appears when the open one failed. What the game suggests comes first, with its button. Below it, COPY PROMPT copies a task for your AI agent, with what the gate found and what you add yourself."],
           ["ACCEPT ONLY THIS ONE", "Appears when the open one failed. Does the same as ACCEPT KNOWN ISSUES above, for this one alone."],
           ["RUN GATE ON THIS ONE", "Checks the open one again, for example after you replaced its file."],
         ]}>
@@ -172,6 +172,7 @@ export default function Units({ step, list, first, project, projectName, q, refr
                 {shown && shown.view && <Player key={unit.id + shown.version} view={shown.view} title={shown.title} src={shown.src} hold={wide} />}
                 <DoneBefore key={"did" + unit.id} step={step} unit={unit} did={now.action} q={q} />
               </Pane>
+              <div className={"gateside" + (toFix ? " tofix" : "")}>
               {shown && step.gate.unit_cmd && (
                 <Pane title="Its gate" note={isGame ? null : `for the ${shown.kind === "next" ? "new" : "earlier"} version you picked`} actions={isGame && EXISTS(now.status) && (
                   <div className="btnrow">
@@ -180,11 +181,13 @@ export default function Units({ step, list, first, project, projectName, q, refr
                   </div>
                 )}>
                   {!isGame && <p className="note">The gate judges what is in the game. {kept ? "Put this version back to run it again." : "Use this version first, then run it."}</p>}
-                  {toFix && <FixUnit key={"fix" + unit.id + shown.version} step={step} unit={unit} state={now} project={project} projectName={projectName} q={q} message={fixThere ? unit.message : ""} fix={mends ? <Actions {...actions} place="fix" /> : null} />}
                   <JobLog key={unit.id + shown.version} id={many ? (isGame && now.status !== "outdated" ? now.jobId : judged && judged.jobId) : now.jobId} status={shownStatus} step={step.id} unit={unit.id} current={many ? shown.version : unit.version} version={many ? shown.version : null} q={q}
                     none={many ? "The gate has not judged this version." : undefined} />
                 </Pane>
               )}
+              {toFix && <FixUnit key={"fix" + unit.id + shown.version} step={step} unit={unit} state={now} project={project} projectName={projectName} q={q} message={fixThere ? unit.message : ""}
+                fix={mends ? <Actions {...actions} place="fix" /> : null} lacks={!fixThere || mends ? null : buttonsFor(step, { unit }).length ? "unmarked" : "none"} />}
+              </div>
             </Duo>
             {wide && (
               <Compare key={unit.id + inGame.version + other.version} step={step} unit={unit} did={now.action} now={inGame} other={other} project={project} projectName={projectName} q={q} onClose={() => setComparing(null)}>

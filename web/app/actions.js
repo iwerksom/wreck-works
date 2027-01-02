@@ -55,6 +55,13 @@ export default function Actions({ step, unit = null, version = null, place = nul
             onClick={() => (a.input ? setOpen(open === a.id ? null : a.id) : send(a))}>{actionTitle(a)}{a.input ? " ..." : ""}</button>
         ))}
       </div>
+      {unit && now.filter(a => a.how || (place === "fix" && a.help)).map(a => (
+        <details key={a.id} className="how">
+          <summary>How &quot;{actionTitle(a)}&quot; works</summary>
+          {a.help && <p>{a.help}</p>}
+          {Array.isArray(a.how) ? <ol>{a.how.map((t, i) => <li key={i}>{String(t)}</li>)}</ol> : a.how && <p>{String(a.how)}</p>}
+        </details>
+      ))}
       {err && <div className="uniterr" role="alert">{err}</div>}
       {asking && <ActionForm key={asking.id} action={asking} values={startOf(asking)} sheets={unit ? unit.sheets : undefined} pictureOf={pictureOf} disabled={busy(did)} onSend={input => send(asking, input)} onClose={() => setOpen(null)} />}
     </>

@@ -95,6 +95,37 @@ export function agentPrompt({ job, step, projectName, report, board = null, unit
   return parts.filter(Boolean).join("\n\n") + "\n";
 }
 
+// The task to give the game an action for a fault like this one, so that the next
+// one has a button. It explains the format, for an agent that doesn't know the board.
+export function actionPrompt({ job, step, unit, faults = [], words = "", projectName, report, board = null }) {
+  const found = faults.length ? faults.map(f => `- ${f.rule}: ${f.what}`) : report.checks.filter(c => !c.ok).flatMap(c => c.details.map(d => `- ${d}`));
+  const has = (step.actions || []).filter(a => a.for !== "version" && a.for !== "file").map(a => `- ${a.id}${a.place ? ` ("place": "${a.place}")` : ""}: ${a.title || a.id}. ${a.cmd}`);
+  const labels = Object.keys(unit.labels || {}).map(l => `{${l}}`).join(" ");
+  return [
+    `In ${projectName}, "${unit.title || unit.id}" failed the gate "${step.name}", and the game suggests no action that mends it. Give the game one, so that I can start it with a button on my board, The Wreck Works.`,
+    [`Project folder: ${job.cwd}`, `Step in pipeline.json: ${step.id}`, `Unit: ${unit.id}, with labels ${JSON.stringify(unit.labels || {})}`, `The gate's command: ${job.cmd}`, `The command that lists the units: ${step.units}`].join("\n"),
+    [`What the gate found:`, ...found, unit.message].filter(Boolean).join("\n"),
+    words.trim() && `What I want you to know: ${words.trim()}`,
+    step.manual_recipe && `How the step is done: ${step.manual_recipe}`,
+    has.length ? `The step has these actions already:\n${has.join("\n")}\nThis unit offers ${(unit.actions || []).length ? unit.actions.join(", ") : "none of them"}. If one of them mends this, find out why it isn't offered here or marked with "place": "fix", and mend that instead of adding another.` : "The step has no actions yet.",
+    [
+      "How an action works:",
+      `- In pipeline.json, in the step's "actions": { "id": "mend", "title": "What the button says", "help": "What it does, and what it costs", "how": ["What I do before or after pressing it, a step at a time"], "place": "fix", "cmd": "python tools/mend.py ${labels}" }. "place": "fix" puts the button with the fault. The labels of the unit are filled in.`,
+      `- The command that lists the units gives each unit "actions": ["mend"] when it makes sense now, and a "message" that says the next step in one or two sentences.`,
+      "- The command ends with 0 when it worked, 1 when it didn't, 2 when it could not start, and 3 when I have to choose between two versions first.",
+      "- It never says whether the result is good: only the gate does.",
+      "- The whole format is in docs/PIPELINE-SCHEMA.md in the wreck-works repository.",
+    ].join("\n"),
+    [
+      "Make it work for every unit with the same fault, not only this one.",
+      "Keep the version in the game until I have chosen the new one, if the action replaces something.",
+      "If a command can't mend it, such as when it needs a new clip, let the action prepare that for me. It may not spend money or credits by itself.",
+      "Test it on a copy, and don't change what is in the game. Then tell me what you added and what I should press.",
+    ].join("\n"),
+    askToReport(board, step.id, unit.id),
+  ].filter(Boolean).join("\n\n") + "\n";
+}
+
 const sheetLine = (what, view) => view && `${what}: ${view.file} (a sheet of ${view.frames} pictures, ${view.columns} in a row, each ${view.cell.join(" x ")})`;
 
 // The task when a new version is not good enough, in the words of the person who

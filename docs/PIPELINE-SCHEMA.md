@@ -121,8 +121,10 @@ command, and the board draws the button, the form and the log. So a game's tool 
   Schema describes data; `ui` names the widget for what a plain field can't do. A widget is part of the board, and is named after what it
   does, never after a game. There is one so far, [`frames`](#picking-frames). The text on the form's button is
   `"ui:submitButtonOptions": { "submitText": "Save in the game" }`; without it, it is the action's title.
+- **`how`** is optional: what a person does before and after pressing the button, such as making a clip elsewhere and saving it in the inbox. It
+  is a text, or a list of them, one for each step. It is folded up under the button, after `help`, and so it is there only when the button is.
 - **`place`** is optional, and says where a unit's button goes. `"fix"` is for an action that mends a fault, such as a repair or a new take:
-  when the unit failed, it is the first button in "What to do", before COPY PROMPT. `"view"` is the same as leaving it out: beside the
+  when the unit failed, its button is in "What to do", before the prompt for an AI agent. `"view"` is the same as leaving it out: beside the
   picture. Leave it out for a choice between two versions, which is in the comparison, and for putting an earlier one back. A unit that
   has not failed has all its buttons beside the picture.
 - It runs like a gate: in the project's folder, on the worker, with its own log and history. The [exit codes](#exit-codes) mean the same, and
@@ -178,9 +180,10 @@ FAIL deeds: 3
 
 `gate.fixes` is optional, and says what to do per check. Without it the summary shows the step's `manual_recipe` and `why`.
 
-A unit that failed always gets a "What to do" with COPY PROMPT, also when the game has no action for it. There `gate.fixes` goes by the
-`rule` of the fault, such as `still`. The unit's `message` is shown there too, so let it say what the next step is. It then takes the place of
-the step's `manual_recipe`, which is folded away.
+A unit that failed gets a "What to do" under its gate. What the game suggests comes first: the unit's `message`, so let it say what the next
+step is, `gate.fixes` by the `rule` of the fault, such as `still`, and the [actions](#actions) with `"place": "fix"`. Below that, COPY PROMPT
+asks an AI agent instead. When the game suggests no action, the board says so, and has a prompt for an agent to add one to the game. The step's
+`manual_recipe` is not shown there, because it may name buttons that the unit doesn't have: put what belongs to one button in its `how`.
 
 ```jsonc
 "gate": {

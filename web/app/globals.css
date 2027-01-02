@@ -323,10 +323,13 @@ ul.legend li { display: flex; align-items: center; gap: 9px; font-size: 12px; }
 .report p b { color: var(--ink); }
 .report .todo { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
 .report .btnrow { align-items: center; }
-.report summary { cursor: pointer; font-size: 13px; color: var(--muted); }
-.report details > p { margin-top: 8px; }
-.nextstep { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin: 12px 0; }
-.nextstep > .ask, .nextstep > .unitactions:has(.actionform, .uniterr) { flex-basis: 100%; }
+.how > summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.how > ol { padding-left: 20px; }
+.how > p, .how > ol { margin-top: 8px; font-size: 13px; line-height: 1.6; color: var(--muted); max-width: 75ch; }
+/* the gate, and under it what to do: a long log may not push that off the screen */
+.gateside { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
+.gateside.tofix .log { max-height: 220px; }
+.gateside.tofix .runlist { max-height: 110px; }
 .copied { font-size: 13px; color: var(--teal); }
 
 /* what a step needs to know first, such as the coming playtest */

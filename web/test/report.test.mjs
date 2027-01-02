@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { agentPrompt, headline, readReport, redoPrompt } from "../lib/report.js";
+import { actionPrompt, agentPrompt, headline, readReport, redoPrompt } from "../lib/report.js";
 
 const REPO = `$ cd /games/margin
 $ python.exe tools/ci/checks.py
@@ -74,4 +74,15 @@ test("a failed unit gets its own task, with the fix for its fault and the person
   assert.ok(!ask({}).includes("What I want you to know"));
   assert.ok(ask({ board: { origin: "http://localhost:3100", project: "g" } }).includes("&unit=theo%2Fworry"));
   assert.ok(!agentPrompt({ job: j, step, projectName: "G", report: readReport(j.log) }).includes("costs money"));
+});
+
+test("the prompt to add an action names the unit, the fault and the actions there are", () => {
+  const unit = { id: "lind/listen", title: "Lindhorst: listen", labels: { who: "lind", clip: "listen" } };
+  const s = { ...step, id: "talks", units: "list-them", actions: [{ id: "take", title: "Start a new take", cmd: "take {who}" }, { id: "back", for: "version", cmd: "x" }] };
+  const j = job("FAIL lind/listen\n  still: at most 1.4\n");
+  const ask = more => actionPrompt({ job: j, step: s, unit, faults: [], projectName: "G", report: readReport(j.log), ...more });
+  const text = ask({});
+  for (const part of ['"Lindhorst: listen" failed', "Step in pipeline.json: talks", "- still: at most 1.4", "- take: Start a new take. take {who}", "offers none of them", "tools/mend.py {who} {clip}", '"place": "fix"', "list-them"]) assert.ok(text.includes(part), part);
+  assert.ok(!text.includes("- back"));
+  assert.ok(ask({ step: { ...s, actions: undefined } }).includes("no actions yet"));
 });
