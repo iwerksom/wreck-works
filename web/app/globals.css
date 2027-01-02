@@ -280,6 +280,12 @@ ul.legend li { display: flex; align-items: center; gap: 9px; font-size: 12px; }
 .agentnews p + p { margin-top: 0; }
 .agentnews b { color: var(--ink); }
 
+.inbox { display: flex; flex-direction: column; gap: 10px; }
+.infile { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; font-size: 13px; color: var(--muted); }
+.infile > span { overflow-wrap: anywhere; }
+.infile code { color: var(--ink); margin-right: 6px; }
+.whatisit { display: flex; align-items: center; gap: 8px; }
+
 /* two versions of one thing, side by side in a window */
 .versions { display: flex; flex-direction: column; gap: 10px; }
 .sidebyside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }

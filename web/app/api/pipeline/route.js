@@ -8,6 +8,7 @@ import { outOfDate } from "../../../lib/inputs";
 import { agentOf } from "../../../lib/agents";
 import { workerLastSeen } from "../../../lib/presence";
 import { autoGateOn } from "../../../lib/jobs";
+import { watchView } from "../../../lib/watch";
 
 export const dynamic = "force-dynamic";
 
@@ -54,7 +55,7 @@ export async function GET(req) {
       ready: s.depends_on.every(d => own[d] === "passed") && !(briefs[s.id] && briefs[s.id].missing),
       brief: briefs[s.id] || null,
     };
-    if (hasUnits(s)) units[s.id] = { ...((db.units || {})[s.id] || { units: [], unmatched: [], readAt: null }), states: unitStates(s, db), autoGate: autoGateOn(db, s) };
+    if (hasUnits(s)) units[s.id] = { ...((db.units || {})[s.id] || { units: [], unmatched: [], readAt: null }), states: unitStates(s, db), autoGate: autoGateOn(db, s), ...(s.watch ? { watch: watchView(db, s) } : {}) };
   }
   return NextResponse.json({
     project: { id: project.id, name: project.name, root: project.root },

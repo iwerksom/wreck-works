@@ -288,7 +288,9 @@ The command prints this, in UTF-8, on stdout. Warnings belong on stderr.
   `file` is relative to the game's folder, with forward slashes. The board shows no file from outside that folder.
 - **`labels`** group the units and fill in `unit_cmd`. A value that is filled in may hold only letters, digits, `_` and `-`, and may not
   start with `-`; otherwise nothing is run.
-- **`unmatched`** lists files that belong to no unit, so they aren't overlooked.
+- **`unmatched`** lists files that belong to no unit, so they aren't overlooked. The board can [ask what they are](#watching-a-folder).
+- **`source`** is the file that waits to be worked on for this unit, such as the newest clip in the inbox. It is what
+  [watching a folder](#watching-a-folder) goes by. Like every path here, it is relative to the game's folder, with forward slashes.
 - **Unknown fields** are ignored, so the format can grow.
 
 What the board makes of it:
@@ -360,6 +362,37 @@ A game that keeps the versions it had lists them, newest first, without the one 
 When the list shows that a unit is new or has another `version`, the board runs its `gate.unit_cmd` by itself. So a gate should be safe to run
 at any time: quick, without changing the game, and without costing money. A person can switch it off for a step, under SETTINGS. It doesn't start the first
 time a list is read, for a version that has its result already, or when more than ten units changed at once.
+
+### Watching a folder
+
+A step with units can start work by itself when a file is saved in a folder:
+
+```jsonc
+"watch": {
+  "folder": "Art/inbox",            // in the game's folder; the folders in it count as well
+  "files": ["*.mp4", "*.mov"],      // optional: which files; without it, all of them
+  "action": "import"                // the action to start; it is for one unit, and has no `input`
+}
+```
+
+- **A person switches it on**, on the step. Files that are in the folder at that moment are left alone. It stays on when the panel restarts.
+  It needs a running worker, and the panel has to be on the same machine as the game.
+- **A new file starts the action once.** The board reads the list of units, finds the unit that has the file as its `source`, and starts the
+  action if the unit offers it. If it doesn't yet, the board waits until it does. A file that is replaced counts as new.
+- **A half-copied file doesn't start.** The file has to open, be the same size and age for 6 seconds, and then read the same twice. Size alone
+  says nothing: Windows gives a file its full size before it is filled. A program that shares a file while it writes and stops for longer
+  than about 10 seconds can still fool it, so the action should refuse a file it can't read.
+- Names that start with `_` or `.` are ignored, files and folders both.
+- An action that fails is not tried again by itself. Its button is still there.
+
+When the game can't tell what a file is, it lists the file under `unmatched`. The board then asks, if the step has an action with `"for": "file"`:
+
+```json
+{ "id": "assign", "title": "That is it", "for": "file", "cmd": "python tools/clips.py assign {character} {move} --file={file}" }
+```
+
+The person picks a unit. Its labels are filled in as usual, and `{file}` is the path from `unmatched`, in quotes, so don't add any. The command
+only has to remember the answer: the next list then has the file as that unit's `source`, and the watch goes on from there.
 
 ### Picking frames
 

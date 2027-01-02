@@ -10,6 +10,9 @@ export const isForUnit = (step, action) => hasUnits(step) && action.for !== "ste
 // "for": "version": for one of the versions that the game kept, such as putting it back.
 export const isForVersion = action => action.for === "version";
 
+// "for": "file": a person says which unit a file belongs to that the game couldn't place.
+export const isForFile = action => action.for === "file";
+
 // The game's list says what can be done for a unit now.
 export const isOffered = (unit, id) => Array.isArray(unit.actions) && unit.actions.includes(id);
 

@@ -84,6 +84,8 @@ Then pick a step and:
   [`docs/PIPELINE-SCHEMA.md`](docs/PIPELINE-SCHEMA.md#earlier-versions).
 - An AI agent that got its task from the board can say there how it goes: see
   [`docs/PIPELINE-SCHEMA.md`](docs/PIPELINE-SCHEMA.md#when-an-ai-agent-works-on-it).
+- **WATCH THIS FOLDER** — a new file in a step's inbox starts its import, and the board asks what an unknown file is: see
+  [`docs/PIPELINE-SCHEMA.md`](docs/PIPELINE-SCHEMA.md#watching-a-folder).
 - **ACCEPT** — a person accepts known faults by name and with a reason, through the game's own gate.
 - Every run is kept: pick an earlier one under the last run's log.
 - A step such as a playtest can need a **brief**, and is blocked until the game has one: see
