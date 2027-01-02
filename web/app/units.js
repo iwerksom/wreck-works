@@ -192,6 +192,7 @@ export default function Units({ step, list, first, project, projectName, q, refr
                     {acceptable.includes(unit) && <button className="btn purple" title="Say that this one is good enough, with your name and a reason" onClick={() => setAccepting([unit])}>ACCEPT ONLY THIS ONE ...</button>}
                   </div>
                 )}>
+                  {isGame && now.oldGate && <p className="note">The gate itself changed since this result.</p>}
                   {!isGame && <p className="note">The gate judges what is in the game. {kept ? "Put this version back to run it again." : "Use this version first, then run it."}</p>}
                   <JobLog key={unit.id + shown.version} id={many ? (isGame && now.status !== "outdated" ? now.jobId : judged && judged.jobId) : now.jobId} status={shownStatus} step={step.id} unit={unit.id} current={many ? shown.version : unit.version} version={many ? shown.version : null} q={q}
                     none={many ? "The gate has not judged this version." : undefined} />

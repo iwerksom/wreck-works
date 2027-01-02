@@ -139,7 +139,7 @@ option { background: #fff; color: #000; }
 .log .ok { color: var(--teal); } .log .bad { color: var(--red); }
 .empty { color: var(--dim); padding: 40px; text-align: center; width: 100%; }
 .deps button { background: none; border: 0; padding: 0 0 0 6px; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
-.deps .met { color: var(--teal); } .deps .unmet { color: var(--red); }
+.deps .unmet { color: var(--red); }
 
 /* project selector in the header bar */
 .top .projsel {

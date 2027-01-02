@@ -56,6 +56,7 @@ export async function GET(req) {
       changed: own[s.id] === "outdated" ? stale[s.id] : null,
       agent: agentOf(db, s.id),
       waiting: waitingOf(db, s.id),
+      autoGate: autoGateOn(db, s),
       action: did ? { status: did.status, jobId: did.id } : null,
       ready: s.depends_on.every(d => own[d] === "passed") && !(briefs[s.id] && briefs[s.id].missing),
       brief: briefs[s.id] || null,

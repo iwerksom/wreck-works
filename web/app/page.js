@@ -104,7 +104,7 @@ export default function Factory() {
   const many = Boolean(helpStep && helpStep.units);
   const [helpButton, helpText] = useHelp("this step", helpStep ? [
     ["Done by", "Who does the work on this step. It decides which recipe is shown, and starts nothing."],
-    helpStep.gate.kind !== "review" && ["RUN GATE", many ? "Checks everything that is made, one after the other. It changes nothing in the game." : "Checks the work with the command under Gate. It changes nothing in the game."],
+    helpStep.gate.kind !== "review" && ["RUN GATE", many ? "Checks everything that is made, one after the other. It changes nothing in the game." : `Checks the work with the command under Gate. It changes nothing in the game.${(data.status[helpStep.id] || {}).autoGate ? " It also runs by itself after an input changed; you can turn that off under SETTINGS." : ""}`],
     helpStep.llm_recipe && ["RUN LLM STEP", "Lets Claude write a proposal from the recipe. It is saved for you to read, and not put in the game. Shown when the step is done by LLM."],
     helpStep.gate.kind === "review" && ["SIGN OFF: PASS", "You looked at it and it is good. The board asks for your name and what you checked, and steps that wait for this one can go on. It counts until one of the files changes."],
     helpStep.gate.kind === "review" && ["SIGN OFF: FAIL", "You looked at it and it is not good enough. The board asks what is wrong."],
@@ -193,6 +193,8 @@ export default function Factory() {
     return es !== "passed" && es !== "blocked" && es !== "running" && es !== "queued";
   });
 
+  // Named only while they hold this step up: one that has passed is in nobody's way.
+  const inTheWay = step && effStatus(step.id) !== "passed" ? step.depends_on.filter(d => (status[d] || {}).status !== "passed") : [];
   const attention = pipeline.steps.filter(s => ["failed", "norun", "outdated", "review"].includes(effStatus(s.id)));
 
   function open(id, unit = null) {
@@ -283,8 +285,9 @@ export default function Factory() {
                     {st.changed ? " · " + whyOld(st.changed) : ""}
                     {st.signed ? ` · ${st.signed.passed ? "signed off" : "turned down"} by ${st.signed.by}, ${when(Date.parse(st.signed.at))}` : ""}
                     {st.note ? " · " + st.note : ""}
-                    {step.depends_on.length > 0 && <span className="deps"> · needs {step.depends_on.map(d => (
-                      <button key={d} className={(status[d] || {}).status === "passed" ? "met" : "unmet"} onClick={() => open(d)}>
+                    {units[step.id] && countUnits(units[step.id]).failed > 0 && ` · ${countUnits(units[step.id]).failed} of ${countUnits(units[step.id]).made} did not pass their gate`}
+                    {inTheWay.length > 0 && <span className="deps"> · first needs {inTheWay.map(d => (
+                      <button key={d} className="unmet" onClick={() => open(d)}>
                         {(pipeline.steps.find(s => s.id === d) || { name: d }).name}
                       </button>
                     ))}</span>}
@@ -333,7 +336,7 @@ export default function Factory() {
               {st.brief && st.brief.past && <Past name={st.brief.past.name || "Earlier"} step={step.id} q={q} />}
             </>
           ) : sel === SETTINGS ? (
-            <Settings name={data.project.name} steps={pipeline.steps} units={units} q={q} refresh={refresh} />
+            <Settings name={data.project.name} steps={pipeline.steps} status={status} units={units} q={q} refresh={refresh} />
           ) : (
             <>
               <header className="workhead"><div className="titles">

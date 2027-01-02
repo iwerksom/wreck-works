@@ -1,6 +1,6 @@
 // Adding jobs to a project's queue, and what a finished job means for its step.
 import { CHOOSE, prepare } from "./actions.js";
-import { lookAtInputs } from "./inputs.js";
+import { gateFiles, gateLooks, lookAtInputs } from "./inputs.js";
 import { agentOf, forgetAgent } from "./agents.js";
 import { actionTitle, isOffered } from "./offers.js";
 import { demands, missingService } from "./services.js";
@@ -21,8 +21,8 @@ function push(db, project, step, job) {
   return full;
 }
 
-export function queueStepGate(db, project, step, briefVersion = null) {
-  const job = push(db, project, step, { kind: "gate", cmd: step.gate.cmd, inputs: step.inputs || [], ...demands(step, step.gate) });
+export function queueStepGate(db, project, step, briefVersion = null, auto = false) {
+  const job = push(db, project, step, { kind: "gate", cmd: step.gate.cmd, inputs: step.inputs || [], ...demands(step, step.gate), ...(auto ? { auto: true } : {}) });
   db.steps[step.id] = Object.assign({}, db.steps[step.id], { status: "queued", lastJobId: job.id, briefVersion });
   return job;
 }
@@ -99,7 +99,8 @@ export function queueUnitGates(db, project, step, which) {
   }
   chosen = chosen.filter(u => !["queued", "running"].includes(states[u.id].status));
   // Fill in every command first: one bad label must not leave half a queue.
-  const jobs = chosen.map(u => ({ kind: "gate", unitId: u.id, cmd: fillCommand(step.gate.unit_cmd, u.labels), listCmd: step.units, ...demands(step, step.gate), ...(which.changed ? { auto: true } : {}) }));
+  const files = gateFiles(project.root, step.gate);
+  const jobs = chosen.map(u => ({ kind: "gate", unitId: u.id, cmd: fillCommand(step.gate.unit_cmd, u.labels), gateFiles: files, listCmd: step.units, ...demands(step, step.gate), ...(which.changed ? { auto: true } : {}) }));
   if (!jobs.length) return [];
   queueUnitList(db, project, step);
   const queued = jobs.map(j => push(db, project, step, j));
@@ -112,7 +113,15 @@ export function queueUnitGates(db, project, step, which) {
 // person switched that off for the step. Not when many changed at once, as after
 // switching branches: that would hold up the queue, and there is a button for it.
 const AT_ONCE = 10;
-export const autoGateOn = (db, step) => Boolean(step.gate && step.gate.unit_cmd) && (db.steps[step.id] || {}).autoGate !== false;
+export const A_MINUTE = 60000;
+export function autoGateOn(db, step) {
+  const { autoGate: chosen, lastJobId } = db.steps[step.id] || {};
+  if (!step.gate || !(hasUnits(step) ? step.gate.unit_cmd : step.gate.cmd && step.gate.kind !== "review")) return false;
+  if (typeof chosen === "boolean") return chosen;
+  // A long one for a whole step, such as all the tests in Unity, only when a person wants that.
+  const last = hasUnits(step) ? null : db.jobs.find(j => j.id === lastJobId);
+  return !(last && last.finished - last.claimed > A_MINUTE);
+}
 export function autoGate(db, project, step, changed) {
   if (!changed.length || changed.length > AT_ONCE || !autoGateOn(db, step)) return [];
   return queueUnitGates(db, project, step, { changed });
@@ -147,7 +156,7 @@ export function queueAccept(db, project, step, { unitIds, by, why }) {
     if (!faults.length) throw new Error(`"${id}" has no fault that can be accepted`);
     // One command per rule. Each judges the unit too, and the last one is the result.
     const cmd = faults.map(f => fillCommand(accept.cmd, { ...unit.labels, rule: f.rule }, text)).join("; ");
-    return { kind: "gate", unitId: id, cmd, listCmd: step.units, ...demands(step, step.gate), accepted: { ...text, rules: faults.map(f => f.rule) }, faultsSeenIn: unit.version };
+    return { kind: "gate", unitId: id, cmd, gateFiles: gateFiles(project.root, step.gate), listCmd: step.units, ...demands(step, step.gate), accepted: { ...text, rules: faults.map(f => f.rule) }, faultsSeenIn: unit.version };
   });
   if (!jobs.length) throw new Error("choose what to accept");
   queueUnitList(db, project, step);
@@ -173,7 +182,7 @@ export function signOff(db, project, step, { passed, by = null, note, briefVersi
 export function runsOf(db, stepId, unitId = null, kind = null) {
   return db.jobs
     .filter(j => j.stepId === stepId && (kind === "action" ? j.kind === "action" : !["units", "action"].includes(j.kind)) && (j.unitId || null) === unitId)
-    .map(({ log, cwd, cmd, inputs, seen, listCmd, ...run }) => run)
+    .map(({ log, cwd, cmd, inputs, seen, listCmd, gateFiles, gateLooks, ...run }) => run)
     .reverse();
 }
 
@@ -273,6 +282,8 @@ export function claimJob(db, project, { lane = null, services, gpu, now = Date.n
         continue;
       }
       job.version = unit.version;
+      job.gateLooks = gateLooks(project.root, job.gateFiles);
+      if (job.gateLooks) db.gateNow = { ...db.gateNow, [job.stepId]: job.gateLooks };
     } else if (job.kind !== "units") {
       job.seen = lookAtInputs(project.root, job.inputs);
       db.steps[job.stepId] = { ...db.steps[job.stepId], status: "running", remade: false };
@@ -318,11 +329,11 @@ export function finishJob(db, job, { status, exitCode = null, output = "" }) {
   if (job.unitId) {
     db.unitResults = db.unitResults || {};
     const results = (db.unitResults[job.stepId] = db.unitResults[job.stepId] || {});
-    results[job.unitId] = { status: result, version: job.version, jobId: job.id, at: Date.now() };
+    results[job.unitId] = { status: result, version: job.version, jobId: job.id, at: Date.now(), gate: job.gateLooks || null };
     return;
   }
   const st = db.steps[job.stepId] || {};
-  if (job.kind === "gate") Object.assign(st, { status: result, inputs: job.seen });
+  if (job.kind === "gate") Object.assign(st, { status: result, inputs: job.seen, settled: lookAtInputs(job.cwd, job.inputs) });     // settled: see rerun.js
   else st.status = status === "done" ? "review" : "failed";
   db.steps[job.stepId] = st;
 }

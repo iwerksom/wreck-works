@@ -190,6 +190,10 @@ Running the gate again, or signing off again, clears it. So does putting the old
 - An input is a file, a name with `*` in it, or a folder. `*` stands for part of one name, and a folder means the files directly in it.
 - An input that matches no file in the game's folder, such as `"built game"`, can't be followed. It never puts the step out of date.
 - An added input counts as a change: the result was given without looking at it.
+- **The gate then runs again by itself**, once the inputs have been still for ten seconds. The same happens after an action for the whole
+  step. So a gate should be safe to run at any time. A person can switch it off per step, under SETTINGS. It is off from the start for a gate
+  that took over a minute last time. It doesn't start for a change that the gate itself made, while an agent or an action is at work on the
+  step, or more than ten times in an hour. A sign-off is never given by itself.
 - `outputs` are not compared, except for a [sign-off](#sign-offs).
 - In a step with units, each unit's `version` decides instead. Let it cover everything the gate's answer depends on.
 - A result from before the board remembered inputs stays as it is until the next one.
@@ -380,6 +384,9 @@ What the board makes of it:
 - Opening a made unit plays its sheet at the speed it has in the game. It can be paused and stepped through frame by frame, and its marks
   are shown. A move that doesn't loop rests on its last frame before it starts again.
 - A result counts only for the version it was given. Another version makes the unit **out of date**.
+- It also counts only for the gate that gave it. The board follows the files that `gate.unit_cmd` names, such as `gates/clip.py`. Name what
+  those use in `"files": ["tools/clips/*.py"]` in the `gate`, written like [`inputs`](#when-a-result-goes-out-of-date). When one changes,
+  every unit is out of date, and their gates run again by themselves if that took no more than a minute in all the last time.
 - The step passes when every made unit has passed. Missing and waiting units are counted, but hold nothing up.
 - A unit whose gate could not run is due again, and RUN GATE ON NEW OR CHANGED includes it.
 - If the list can't be read, the step fails and says why.

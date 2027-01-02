@@ -3,18 +3,22 @@ import { readDb, update } from "../../../../lib/store";
 import { listProjects, getProject } from "../../../../lib/projects";
 import { claimJob, gpuUser } from "../../../../lib/jobs";
 import { loadPipeline } from "../../../../lib/pipeline";
+import { rerunGates } from "../../../../lib/rerun";
 import { look } from "../../../../lib/watch";
 import { markWorkerSeen } from "../../../../lib/presence";
 
 export const dynamic = "force-dynamic";
 
-// New files in the folders that a person has the board watch. It never stops a worker from getting its job.
+// Gates whose inputs changed, and new files in the folders that a person has the
+// board watch. It never stops a worker from getting its job.
 function lookAround(db, project) {
-  if (!Object.values(db.watch || {}).some(w => w.on)) return;
   try {
-    for (const step of loadPipeline(project).steps) look(db, project, step);
+    const { steps } = loadPipeline(project);
+    rerunGates(db, project, steps);
+    if (Object.values(db.watch || {}).some(w => w.on)) for (const step of steps) look(db, project, step);
   } catch (e) {
-    console.error(`[watch] ${project.id}: ${e.message}`);
+    // A game without a pipeline has nothing to look at, and the worker asks all the time.
+    if (e.code !== "ENOENT") console.error(`[look around] ${project.id}: ${e.message}`);
   }
 }
 

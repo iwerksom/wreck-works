@@ -9,7 +9,7 @@ import { projectFrom } from "../../../../lib/projects";
 export const dynamic = "force-dynamic";
 
 // PATCH {worker} — choose llm/human/auto for a step
-// PATCH {autoGate: true|false} — whether a unit's gate runs by itself when it changed
+// PATCH {autoGate: true|false} — whether the gate, or that of a unit, runs by itself after a change
 // POST {action: "review_pass"|"review_fail"|"reset", by, note}
 // params is a promise from Next 15 on, so it must be awaited before use. The
 // old synchronous form does not throw — `params.id` is simply undefined, so
