@@ -80,6 +80,10 @@ Then pick a step and:
   result: see [`docs/PIPELINE-SCHEMA.md`](docs/PIPELINE-SCHEMA.md#a-step-with-units).
   A made unit plays on the board at the speed it has in the game. It starts paused; PLAY or Space starts and stops it.
 - **COMPARE AND CHOOSE** — a new version waits: see it beside the one in the game, use it or not, or copy a prompt that says what is wrong.
+- **Version** — pick an earlier version with its date and its own gate runs, and put it back: see
+  [`docs/PIPELINE-SCHEMA.md`](docs/PIPELINE-SCHEMA.md#earlier-versions).
+- An AI agent that got its task from the board can say there how it goes: see
+  [`docs/PIPELINE-SCHEMA.md`](docs/PIPELINE-SCHEMA.md#when-an-ai-agent-works-on-it).
 - **ACCEPT** — a person accepts known faults by name and with a reason, through the game's own gate.
 - Every run is kept: pick an earlier one under the last run's log.
 - A step such as a playtest can need a **brief**, and is blocked until the game has one: see

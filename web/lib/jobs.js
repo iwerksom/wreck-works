@@ -1,8 +1,10 @@
 // Adding jobs to a project's queue, and what a finished job means for its step.
 import { CHOOSE, prepare } from "./actions.js";
 import { lookAtInputs } from "./inputs.js";
+import { agentOf, forgetAgent } from "./agents.js";
 import { actionTitle, isOffered } from "./offers.js";
 import { fillCommand, hasUnits, isActive, isDue, parseUnits, unitStates, verdict } from "./units.js";
+import { keptVersion } from "./versions.js";
 
 function push(db, project, step, job) {
   const full = {
@@ -26,17 +28,20 @@ export function queueStepGate(db, project, step, briefVersion = null) {
 
 // The game does something for a step or for one unit. It never says whether the
 // work is good: see claimJob and finishJob, which leave the result to the gate.
-export function queueAction(db, project, step, { actionId, unitId = null, input }) {
+export function queueAction(db, project, step, { actionId, unitId = null, input, version = null }) {
   const list = (db.units || {})[step.id];
   const unit = unitId === null ? null : list && list.units.find(u => u.id === unitId);
   if (unitId !== null && !unit) throw new Error(`no unit "${unitId}" in the list`);
-  const { action, cmd, input: given } = prepare(step, actionId, unit, input);
+  const { action, cmd, input: given } = prepare(step, actionId, unit, input, version);
   if (activeAction(db, step.id, unitId)) throw new Error("something is already queued or running here; RESET drops what a stopped worker left behind");
+  // You act on what it made, so its last word has been read.
+  const agent = agentOf(db, step.id, unitId);
+  if (agent && agent.state !== "working") forgetAgent(db, step.id, unitId);
   // The list first, so that claimJob sees whether this can still be done.
   if (unit) queueUnitList(db, project, step);
   const job = push(db, project, step, {
     kind: "action", actionId, title: actionTitle(action), cmd, input: given,
-    ...(unit ? { unitId, nextSeen: unit.next ? unit.next.version : null } : {}),
+    ...(unit ? { unitId, nextSeen: unit.next ? unit.next.version : null, ...(action.for === "version" ? { useVersion: version } : {}) } : {}),
   });
   if (hasUnits(step)) queueUnitList(db, project, step);    // what it made, and in which version
   return job;
@@ -51,6 +56,7 @@ function actionProblem(db, job) {
   const list = (db.units || {})[job.stepId];
   if (!list || list.error) return "The list of units could not be read, so nothing was done.";
   const unit = list.units.find(u => u.id === job.unitId);
+  if (unit && job.useVersion) return keptVersion(unit, job.useVersion) ? null : "The game doesn't have that version any more, so nothing was done.";
   if (!unit || !isOffered(unit, job.actionId)) return "This can't be done any more, so nothing was done.";
   // Someone looked at one version, so the choice may not land on another.
   if ((unit.next ? unit.next.version : null) !== job.nextSeen) return "The new version was replaced after you chose. Look at it again.";
@@ -225,6 +231,9 @@ export function finishJob(db, job, { status, exitCode = null, output = "" }) {
 
 // RESET: forget the results, and drop jobs that a stopped worker left behind.
 export function resetStep(db, step) {
-  if (hasUnits(step) && db.unitResults) delete db.unitResults[step.id];
+  if (hasUnits(step)) {
+    if (db.unitResults) delete db.unitResults[step.id];
+    db.forgotten = { ...db.forgotten, [step.id]: db.nextJobId };    // runs before this stay in the history, but no longer count
+  }
   for (const j of db.jobs) if (j.stepId === step.id && isActive(j)) j.status = "cancelled";
 }

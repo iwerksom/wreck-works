@@ -24,7 +24,7 @@ export async function GET(req) {
 
 // enqueue work:
 //   {stepId, kind: "gate"}                         a step's gate
-//   {stepId, kind: "action", actionId, unitId, input}   the game does something, and judges nothing
+//   {stepId, kind: "action", actionId, unitId, input, version}   the game does something, and judges nothing
 //   {stepId, kind: "units"}                        read a step's units again
 //   {stepId, kind: "gate", unitId}                 the gate for one unit
 //   {stepId, kind: "gate", units: "due" | "all"}   the gate for many units
@@ -37,7 +37,7 @@ export async function POST(req) {
   } catch (e) {
     return NextResponse.json({ error: e.message }, { status: e.status || 400 });
   }
-  const { stepId, kind = "gate", unitId, units, unitIds, by, why, actionId, input } = body;
+  const { stepId, kind = "gate", unitId, units, unitIds, by, why, actionId, input, version } = body;
   const step = loadPipeline(project).steps.find(s => s.id === stepId);
   if (!step) return refuse("unknown step");
   if (!["gate", "action", "units", "accept"].includes(kind)) return refuse(`unknown kind "${kind}"`);
@@ -45,7 +45,7 @@ export async function POST(req) {
   if (kind === "action") {
     let job;
     try {
-      update(project, db => { job = queueAction(db, project, step, { actionId, unitId, input }); });
+      update(project, db => { job = queueAction(db, project, step, { actionId, unitId, input, version }); });
     } catch (e) {
       return refuse(e.message);
     }

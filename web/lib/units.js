@@ -10,6 +10,9 @@
 //   db.unitResults[stepId] { [unitId]: { status, version, jobId, at } }
 //   db.jobs                a job with a unitId is that unit's gate, or an action on it
 
+import { agentOf } from "./agents.js";
+
+const RESULT = { done: "passed", failed: "failed", norun: "norun" };
 export const UNIT_STATUSES = ["missing", "waiting", "made"];
 const ACTIVE = new Set(["queued", "running"]);
 
@@ -57,6 +60,7 @@ export function parseUnits(text) {
     }
     if (u.actions !== undefined && !Array.isArray(u.actions)) throw new Error(`the actions of unit ${u.id} are not a list`);
     if (u.sheets !== undefined && (!u.sheets || typeof u.sheets !== "object" || Array.isArray(u.sheets))) throw new Error(`the sheets of unit ${u.id} are not named`);
+    if (u.versions !== undefined && !(Array.isArray(u.versions) && u.versions.every(v => v && typeof v.version === "string" && v.version))) throw new Error(`the versions of unit ${u.id} are not a list with a version each`);
     if (u.next && (typeof u.next.version !== "string" || !u.next.version)) throw new Error(`the next version of unit ${u.id} has no version`);
   }
   return { units: raw.units, unmatched: Array.isArray(raw.unmatched) ? raw.unmatched : [] };
@@ -89,26 +93,34 @@ export function faultsIn(log, rules = []) {
   return found;
 }
 
-// { [unitId]: { status, jobId, action } }. The tool says what exists; for a made unit
-// the gate's result counts, but only for the version it was given.
+// { [unitId]: { status, jobId, action, agent, judged } }. The tool says what exists;
+// for a made unit the gate's result counts, but only for the version it was given.
+// `judged` has the result of each version, so putting one back brings its result back.
 export function unitStates(step, db) {
   const list = (db.units || {})[step.id];
   const results = (db.unitResults || {})[step.id] || {};
   const active = {};
+  const judged = {};
+  const since = (db.forgotten || {})[step.id] || 0;
   const did = {};    // the last action per unit; it says nothing about the unit's status
   for (const j of db.jobs) {
     if (j.stepId !== step.id || !j.unitId) continue;
     if (j.kind === "action") did[j.unitId] = { status: j.status, jobId: j.id };
     else if (isActive(j)) active[j.unitId] = j;
+    else if (j.kind === "gate" && j.version && j.id >= since && Object.hasOwn(RESULT, j.status)) {
+      judged[j.unitId] = { ...judged[j.unitId], [j.version]: { status: RESULT[j.status], version: j.version, jobId: j.id } };
+    }
   }
   const out = {};
   for (const u of list ? list.units : []) {
-    const r = Object.hasOwn(results, u.id) ? results[u.id] : null;
+    const mine = Object.hasOwn(judged, u.id) ? judged[u.id] : {};
+    const last = Object.hasOwn(results, u.id) ? results[u.id] : null;
+    const r = last && last.version !== u.version && Object.hasOwn(mine, u.version) ? mine[u.version] : last;
     const job = Object.hasOwn(active, u.id) ? active[u.id] : null;
     let status = u.status;
     if (job) status = job.status;
     else if (u.status === "made") status = !r ? "todo" : r.version !== u.version ? "outdated" : r.status;
-    out[u.id] = { status, jobId: job ? job.id : r ? r.jobId : null, action: Object.hasOwn(did, u.id) ? did[u.id] : null };
+    out[u.id] = { status, jobId: job ? job.id : r ? r.jobId : null, action: Object.hasOwn(did, u.id) ? did[u.id] : null, agent: agentOf(db, step.id, u.id), judged: mine };
     if (status === "failed" && step.gate && step.gate.accept) {
       const judged = db.jobs.find(j => j.id === r.jobId);
       out[u.id].faults = judged ? faultsIn(judged.log, step.gate.accept.rules) : [];

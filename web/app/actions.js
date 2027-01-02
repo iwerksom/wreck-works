@@ -4,7 +4,7 @@ import { useState } from "react";
 import JobLog from "./job-log";
 import Section from "./section";
 import { statusWord } from "../lib/units";
-import { actionTitle, isForUnit, isOffered, actionsOf } from "../lib/offers";
+import { actionTitle, isForUnit, isForVersion, isOffered, actionsOf } from "../lib/offers";
 
 // Only an action that asks something needs the form, and it is large.
 const ActionForm = dynamic(() => import("./action-form"), { ssr: false, loading: () => <p className="hint">Opening the form ...</p> });
@@ -13,13 +13,14 @@ export const busy = did => Boolean(did) && (did.status === "queued" || did.statu
 
 // What the game can do for a step, or for one unit: a button per action and the
 // form of the one you opened. A step gets a section with what was done before; for
-// a unit that is DoneBefore, so that the page decides where it goes.
-export default function Actions({ step, unit = null, did, pictureOf, q, refresh }) {
+// a unit that is DoneBefore, so that the page decides where it goes. With `version`,
+// one that the game kept, it has the actions for that version.
+export default function Actions({ step, unit = null, version = null, did, pictureOf, q, refresh }) {
   const [open, setOpen] = useState(null);    // the action whose form is open
   const [err, setErr] = useState(null);
   const [sent, setSent] = useState(null);    // what the last form held, for when it didn't work
   const mine = actionsOf(step).filter(a => isForUnit(step, a) === Boolean(unit));
-  const now = unit ? mine.filter(a => isOffered(unit, a.id)) : mine;
+  const now = unit ? mine.filter(a => (version ? isForVersion(a) : !isForVersion(a) && isOffered(unit, a.id))) : mine;
   if (!mine.length || (unit && !now.length)) return null;
 
   const valuesOf = action => (unit && unit.values ? unit.values[action.id] : undefined);
@@ -34,7 +35,7 @@ export default function Actions({ step, unit = null, did, pictureOf, q, refresh 
     try {
       const r = await fetch("/api/jobs" + q, {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ stepId: step.id, kind: "action", actionId: action.id, ...(unit ? { unitId: unit.id } : {}), ...(input ? { input } : {}) }),
+        body: JSON.stringify({ stepId: step.id, kind: "action", actionId: action.id, ...(unit ? { unitId: unit.id } : {}), ...(version ? { version } : {}), ...(input ? { input } : {}) }),
       });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
       if (input) setSent({ id: action.id, input, from: JSON.stringify(valuesOf(action)) });

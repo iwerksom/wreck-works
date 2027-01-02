@@ -1,14 +1,15 @@
 "use client";
 import { useEffect, useState } from "react";
 import Actions, { DoneBefore } from "./actions";
+import AgentNews from "./agent-news";
 import Accept from "./accept";
 import Compare from "./compare";
 import { Duo, Pane } from "./duo";
 import JobLog from "./job-log";
 import Section from "./section";
 import Player from "./player";
-import Versions from "./versions";
 import { isDue, statusWord } from "../lib/units";
+import { labelOf, versionsOf, when } from "../lib/versions";
 
 // The units of one step: a status per clip, map or level, under a heading per
 // value of the step's `group_by` label. What a unit is, only the game knows.
@@ -25,6 +26,7 @@ export default function Units({ step, list, first, project, projectName, q, refr
   const [sel, setSel] = useState(first || null);
   const [err, setErr] = useState(null);
   const [comparing, setComparing] = useState(null);   // the unit whose versions are side by side
+  const [look, setLook] = useState(null);             // { unit, version } you picked
   const [accepting, setAccepting] = useState(null);   // the units in the form
 
   async function send(body) {
@@ -55,13 +57,20 @@ export default function Units({ step, list, first, project, projectName, q, refr
 
   const pictureOf = which => `/api/picture?${new URLSearchParams({ project, step: step.id, unit: unit.id, ...which })}`;
 
-  // The two versions a unit can have: the one in the game, and one that waits for a choice.
-  const inGame = unit && unit.view && EXISTS(now.status) ? { title: "In the game", view: unit.view, src: pictureOf() } : null;
-  const waiting = unit && unit.next ? { title: unit.next.title || "The new version", note: unit.next.message, view: unit.next.view, src: pictureOf({ which: "next" }) } : null;
-  const choosing = Boolean(inGame && waiting);
-  // Chosen: the next version of this unit doesn't open the window by itself.
-  useEffect(() => { if (!choosing) setComparing(null); }, [choosing]);
+  // Which version you look at. The one in the game, until you pick another; a new choice or unit starts there again.
+  const versions = unit ? versionsOf(unit).map(v => ({ ...v, src: pictureOf(v.kind === "game" ? {} : v.kind === "next" ? { which: "next" } : { version: v.version }) })) : [];
+  const shown = versions.find(v => look && look.unit === unit.id && v.version === look.version) || versions[0];
+  const inGame = versions.find(v => v.kind === "game");
+  const isGame = shown === inGame;
+  // What to put beside the one in the game: what you look at, or else what waits for a choice.
+  const other = inGame && (isGame ? versions.find(v => v.kind === "next") : shown);
+  const wide = Boolean(other) && comparing === unit.id;
+  useEffect(() => { if (!other) setComparing(null); }, [Boolean(other)]); // eslint-disable-line react-hooks/exhaustive-deps
   const actions = unit && { step, unit, did: now.action, pictureOf: sheet => pictureOf({ sheet }), q, refresh };
+  const kept = shown && shown.kind === "kept" ? shown.version : null;
+  const judged = shown && Object.hasOwn(now.judged, shown.version) ? now.judged[shown.version] : null;
+  const shownStatus = !unit ? null : !inGame || isGame ? now.status : judged ? judged.status : "todo";
+  const many = versions.length > 1;
 
   const groups = new Map();
   for (const u of list.units) {
@@ -109,6 +118,7 @@ export default function Units({ step, list, first, project, projectName, q, refr
         <Section title="One at a time" help={[
           ["The list", "Pick one to see it, with its gate's log and earlier runs beside it."],
           ["PLAY", "Plays the clip at its speed in the game. Space does the same, except while you type."],
+          ["Version", "Appears when the game kept more than one. Pick one to see it, with the gate runs that judged it. What is in the game does not change until you put a version back."],
           ["COMPARE AND CHOOSE", "Appears when a new version waits. Shows it beside the one in the game, with what you can do about it, and a prompt to copy when it is not good enough."],
           ["ACCEPT ONLY THIS ONE", "Appears when the open one failed. Does the same as ACCEPT KNOWN ISSUES above, for this one alone."],
           ["RUN GATE ON THIS ONE", "Checks the open one again, for example after you replaced its file."],
@@ -125,7 +135,7 @@ export default function Units({ step, list, first, project, projectName, q, refr
                     <button key={u.id} className={"unit" + (u === unit ? " sel" : "")} aria-current={u === unit} onClick={() => setSel(u.id)}>
                       <span className={"dot " + st(u)} />
                       <span className="name">{u.title || u.id}</span>
-                      <span className="word">{statusWord(st(u))}</span>
+                      <span className="word">{list.states[u.id].agent && list.states[u.id].agent.state === "working" ? "agent at work" : statusWord(st(u))}</span>
                     </button>
                   ))}
                 </details>
@@ -134,30 +144,42 @@ export default function Units({ step, list, first, project, projectName, q, refr
           </div>
 
           <div className="unitbody">
+            <AgentNews agent={now.agent} step={step} unit={unit} q={q} refresh={refresh} />
             <Duo>
-              <Pane title={unit.title || unit.id} status={{ is: now.status, word: statusWord(now.status) }} note={unit.message || (!inGame && waiting ? waiting.note : null)}
-                actions={choosing
-                  ? <div className="btnrow"><button className="btn purple" title="See both side by side, and choose" onClick={() => setComparing(unit.id)}>COMPARE AND CHOOSE ...</button></div>
-                  : <Actions key={unit.id} {...actions} />}>
-                {choosing
-                  ? <Versions key={unit.id + unit.version + unit.next.version} now={inGame} next={waiting} hold={comparing === unit.id} />
-                  : (inGame || waiting) && <Player key={unit.id + unit.version + (inGame ? "" : unit.next.version)} view={(inGame || waiting).view} title={(inGame || waiting).title} src={(inGame || waiting).src} />}
+              <Pane title={unit.title || unit.id} status={{ is: shownStatus, word: statusWord(shownStatus) }} note={isGame || !inGame ? unit.message || (shown && shown.note) : shown.note}
+                actions={
+                  <div className="unitactions">
+                    {other && <div className="btnrow"><button className="btn purple" title="See both side by side" onClick={() => setComparing(unit.id)}>{other.kind === "next" ? "COMPARE AND CHOOSE ..." : "COMPARE WITH THE GAME ..."}</button></div>}
+                    {!(other && other.kind === "next") && <Actions key={unit.id + kept} {...actions} version={kept} />}
+                  </div>
+                }>
+                {many && (
+                  <label className="versionpick">Version
+                    <select value={shown.version} onChange={e => setLook({ unit: unit.id, version: e.target.value })}>
+                      {versions.map(v => <option key={v.version} value={v.version}>{labelOf(v, now.judged[v.version] && statusWord(now.judged[v.version].status))}</option>)}
+                    </select>
+                  </label>
+                )}
+                {!many && shown && shown.at && <p className="note">{shown.title} since {when(shown.at)}</p>}
+                {shown && shown.view && <Player key={unit.id + shown.version} view={shown.view} title={shown.title} src={shown.src} hold={wide} />}
                 <DoneBefore key={"did" + unit.id} step={step} unit={unit} did={now.action} q={q} />
               </Pane>
-              {EXISTS(now.status) && step.gate.unit_cmd && (
-                <Pane title="Its gate" actions={
+              {shown && step.gate.unit_cmd && (
+                <Pane title="Its gate" note={isGame ? null : `for the ${shown.kind === "next" ? "new" : "earlier"} version you picked`} actions={isGame && EXISTS(now.status) && (
                   <div className="btnrow">
                     <button className="btn" title="Check this one again" disabled={now.status === "running" || now.status === "queued"} onClick={() => send({ kind: "gate", unitId: unit.id })}>RUN GATE ON THIS ONE</button>
                     {acceptable.includes(unit) && <button className="btn purple" title="Say that this one is good enough, with your name and a reason" onClick={() => setAccepting([unit])}>ACCEPT ONLY THIS ONE ...</button>}
                   </div>
-                }>
-                  <JobLog key={unit.id} id={now.jobId} status={now.status} step={step.id} unit={unit.id} current={unit.version} q={q} />
+                )}>
+                  {!isGame && <p className="note">The gate judges what is in the game. {kept ? "Put this version back to run it again." : "Use this version first, then run it."}</p>}
+                  <JobLog key={unit.id + shown.version} id={many ? (isGame && now.status !== "outdated" ? now.jobId : judged && judged.jobId) : now.jobId} status={shownStatus} step={step.id} unit={unit.id} current={many ? shown.version : unit.version} version={many ? shown.version : null} q={q}
+                    none={many ? "The gate has not judged this version." : undefined} />
                 </Pane>
               )}
             </Duo>
-            {choosing && comparing === unit.id && (
-              <Compare key={unit.id + unit.next.version} step={step} unit={unit} did={now.action} now={inGame} next={waiting} projectName={projectName} q={q} onClose={() => setComparing(null)}>
-                <Actions {...actions} />
+            {wide && (
+              <Compare key={unit.id + inGame.version + other.version} step={step} unit={unit} did={now.action} now={inGame} other={other} project={project} projectName={projectName} q={q} onClose={() => setComparing(null)}>
+                <Actions {...actions} version={other.kind === "kept" ? other.version : null} />
               </Compare>
             )}
           </div>

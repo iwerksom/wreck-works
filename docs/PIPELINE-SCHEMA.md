@@ -180,6 +180,18 @@ FAIL deeds: 3
 }
 ```
 
+### When an AI agent works on it
+
+The prompts that the board copies ask the agent to say how it goes. It is one request, for a step or for one unit:
+
+```bash
+curl -s "http://localhost:3100/api/agent?project=the-margin&step=walks&unit=lee%2Fwalk" -d "state=working" --data-urlencode "say=Cutting out the shoes"
+```
+
+- `state` is `working`, `done` or `stopped`. After `done` and `stopped` the board reads the list of units again, so a new version shows.
+- It is news and nothing more: it never changes a status, and only the gate says whether the work is good.
+- After 30 minutes without a word the board says that nothing was heard. A person can dismiss the message.
+
 ## A step that needs a brief
 
 A person can't run a playtest without knowing what it is about. Such a step names a file with that information:
@@ -302,11 +314,34 @@ The list says for each unit which of the step's [actions](#actions) make sense n
   `loop`, one set of controls moves both. `title` is its heading, and `message` a short note beside it.
 - In that window a person can also say what is wrong with the new version. **COPY PROMPT** puts those words in a task for an AI agent, with
   both sheets and the last action's command and output. To try again on the board itself, offer an action with an [`input`](#actions).
+- **`versions`** and **`at`** give a person more than one version to go back to. See [earlier versions](#earlier-versions).
 - The list is read again before an action starts. If the unit no longer offers it, or `next` has another version than the one on screen,
   nothing is done.
 - **`sheets`** are pictures that an action's form works on, by name. See [picking frames](#picking-frames).
 - **`order`** in a `view` names the cells to play, counted from 0, when the sheet holds more than the move, such as every frame of a clip.
   `frames` is then the length of `order`.
+
+### Earlier versions
+
+A game that keeps the versions it had lists them, newest first, without the one in the game:
+
+```json
+{
+  "id": "lee/walk", "status": "made", "version": "45bb0d01115426f0", "at": "2026-12-31T16:23:00Z",
+  "versions": [
+    { "version": "75869c3904e20264", "title": "Before the repair", "at": "2026-12-08T10:15:00Z", "view": { "kind": "sheet", "file": "work/old.jpg", "cell": [240, 134], "columns": 10, "frames": 3, "fps": 12 } }
+  ]
+}
+```
+
+- The page then has a **Version** list with the date and gate result of each. The gate beside it shows the runs that judged the version you pick.
+- **`version` has to be the same as when that version was in the game.** That is how the board finds its gate runs. Putting it back brings its
+  result back as well, without running the gate again.
+- **`at`** is when the version was made or put in the game, as an ISO date with a time zone. It is optional, also on the unit and on `next`.
+- To put one back, give the step an action with `"for": "version"`. The board offers it for every version in the list, so it needs no place in
+  the unit's `actions`. `{version}` in its `cmd` is the version that was picked:
+  `{ "id": "restore", "title": "Put this version back", "for": "version", "cmd": "python tools/clips.py restore {character} {move} {version}" }`.
+  Keep the version that was in the game, so that it is in the list afterwards.
 
 ### Picking frames
 
