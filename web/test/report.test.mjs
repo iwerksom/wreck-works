@@ -109,3 +109,17 @@ test("the prompt to add an action shows where the work is, and leaves the gate a
   for (const part of ["In the game now: art/lee.png", "Never change the gate", "what you could not test"]) assert.ok(text.includes(part), part);
   assert.ok(!ask({ id: "lee/walk", labels: {} }).includes("In the game now"), "only when the game gives it");
 });
+
+test("a game's own rules come after the general ones, in every prompt", () => {
+  const unit = { id: "lee/walk", labels: {} };
+  const j = job("FAIL lee/walk\n  still: at most 1.4\n");
+  const ask = agent_rules => {
+    const about = { job: j, step: { ...step, agent_rules }, unit, projectName: "G", words: "x", report: readReport(j.log) };
+    return [agentPrompt(about), agentPrompt({ ...about, unit: null }), actionPrompt(about), redoPrompt(about)];
+  };
+  for (const text of ask(["Judge it at game speed.", " Clips are not in git. "])) {
+    assert.ok(text.endsWith("Rules for this step in G. They add to what is above, and never replace it:\n- Judge it at game speed.\n- Clips are not in git.\n"), text.slice(-200));
+  }
+  for (const text of ask("Only one.")) assert.ok(text.includes("\n- Only one.\n"));
+  for (const none of [undefined, null, [], "", [" ", 3, null]]) for (const text of ask(none)) assert.ok(!text.includes("Rules for this step"));
+});
