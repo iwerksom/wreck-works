@@ -12,7 +12,7 @@ import Section from "./section";
 import Player from "./player";
 import { costNote, costText, costToMake } from "../lib/cost";
 import { buttonsFor } from "../lib/offers";
-import { isDue, statusWord } from "../lib/units";
+import { isDue, shownAs, statusWord } from "../lib/units";
 import { labelOf, versionsOf, when } from "../lib/versions";
 
 // The units of one step: a status per clip, map or level, under a heading per
@@ -73,6 +73,7 @@ export default function Units({ step, list, first, project, projectName, q, refr
   const kept = shown && shown.kind === "kept" ? shown.version : null;
   const judged = shown && Object.hasOwn(now.judged, shown.version) ? now.judged[shown.version] : null;
   const shownStatus = !unit ? null : !inGame || isGame ? now.status : judged ? judged.status : "todo";
+  const shownHere = unit && (!inGame || isGame) ? shownAs(now) : shownStatus;    // the gate beside it keeps its own
   const many = versions.length > 1;
   // "What to do" is for what is in the game, unless a new version waits: then the comparison is the next step.
   const toFix = Boolean(unit) && isGame && ["failed", "norun"].includes(now.status) && !(other && other.kind === "next");
@@ -145,9 +146,9 @@ export default function Units({ step, list, first, project, projectName, q, refr
                   <summary><b>{g || "other"}</b> {made} of {units.length} made{failed ? <span className="bad"> · {failed} failed</span> : null}</summary>
                   {units.map(u => (
                     <button key={u.id} className={"unit" + (u === unit ? " sel" : "")} aria-current={u === unit} onClick={() => setSel(u.id)}>
-                      <span className={"dot " + st(u)} />
+                      <span className={"dot " + shownAs(list.states[u.id])} />
                       <span className="name">{u.title || u.id}</span>
-                      <span className="word">{list.states[u.id].agent && list.states[u.id].agent.state === "working" ? "agent at work" : statusWord(st(u))}</span>
+                      <span className="word">{list.states[u.id].agent && list.states[u.id].agent.state === "working" ? "agent at work" : statusWord(shownAs(list.states[u.id]))}</span>
                     </button>
                   ))}
                 </details>
@@ -159,7 +160,7 @@ export default function Units({ step, list, first, project, projectName, q, refr
             <AgentNews agent={now.agent} step={step} unit={unit} q={q} refresh={refresh} />
             <Duo>
               <div className="side">
-              <Pane title={unit.title || unit.id} status={{ is: shownStatus, word: statusWord(shownStatus) }} note={inFix && unit.message ? null : isGame || !inGame ? unit.message || (shown && shown.note) : shown.note}
+              <Pane title={unit.title || unit.id} status={{ is: shownHere, word: statusWord(shownHere) }} note={inFix && unit.message ? null : isGame || !inGame ? unit.message || (shown && shown.note) : shown.note}
                 actions={
                   <div className="unitactions">
                     {other && <div className="btnrow"><button className="btn purple" title="See both side by side" onClick={() => setComparing(unit.id)}>{other.kind === "next" ? "COMPARE AND CHOOSE ..." : "COMPARE WITH THE GAME ..."}</button></div>}

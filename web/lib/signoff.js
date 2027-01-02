@@ -6,7 +6,7 @@
 // A verdict belongs to the files it was given for. When one of them changes it lapses.
 import fs from "fs";
 import path from "path";
-import { lookAtInputs, outOfDate } from "./inputs.js";
+import { lookAtInputs, matchesFile, outOfDate } from "./inputs.js";
 
 const LONGEST = 1000;
 
@@ -21,7 +21,7 @@ export const isSignedByPerson = step => Boolean(step.gate) && step.gate.kind ===
 export const approvedEntries = step => [...new Set(step.gate.approves || [...(step.inputs || []), ...(step.outputs || [])])];
 
 // Those that exist, for the person who signs.
-export const filesToApprove = (root, step) => Object.entries(lookAtInputs(root, approvedEntries(step))).filter(([, hash]) => hash !== "absent").map(([entry]) => entry);
+export const filesToApprove = (root, step) => approvedEntries(step).filter(entry => matchesFile(root, entry));
 
 // Every sign-off, oldest first. A file that can't be read must not look like no sign-off at all.
 export function readSignoffs(root, step) {
@@ -55,7 +55,7 @@ export function writeSignoff(root, step, { passed, by, note, brief = null }, now
   const one = {
     by: clean(by, "say who signs it off"), at: new Date(now).toISOString(), passed,
     note: clean(note, passed ? "say what you checked" : "say what is wrong"),
-    files: lookAtInputs(root, approvedEntries(step)), ...(brief ? { brief } : {}),
+    files: lookAtInputs(root, approvedEntries(step), { fresh: true }), ...(brief ? { brief } : {}),
   };
   const all = [...readSignoffs(root, step), one];
   const file = path.join(root, signoffFile(step));

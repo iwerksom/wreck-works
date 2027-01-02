@@ -15,8 +15,7 @@ const ABSENT = "absent";
 // The board asks every few seconds, and an input can be a large model. A file
 // is read again only when its size or one of its times changed.
 const known = new Map();    // real path -> { stamp, hash }
-function hashOf(real) {
-  const s = fs.statSync(real);
+function hashOf(real, s) {
   const stamp = [s.size, s.mtimeMs, s.ctimeMs, s.ino].join(" ");
   const old = known.get(real);
   if (old && old.stamp === stamp) return old.hash;
@@ -48,16 +47,46 @@ function expand(root, entry) {
   return found;
 }
 
+// The files that match an entry, as [path in the game, real path, its stat]. A step can
+// follow hundreds of pictures on a Windows drive, where every question about a file takes
+// about a millisecond, so this asks one per file: links are followed per folder.
+function filesOf(root, entry, most = Infinity) {
+  const abs = path.resolve(root, entry);
+  const names = expand(root, isFolder(abs) ? entry + "/*" : entry).sort();
+  const top = fs.realpathSync(root);
+  const folders = new Map();
+  const found = [];
+  for (const f of names) {
+    if (found.length >= most) break;
+    try {
+      const dir = path.dirname(path.resolve(root, f));
+      if (!folders.has(dir)) folders.set(dir, fs.realpathSync(dir));
+      let real = path.join(folders.get(dir), path.basename(f));
+      let s = fs.lstatSync(real);
+      if (s.isSymbolicLink()) s = fs.statSync(real = fileInside(root, f));
+      const rel = path.relative(top, real);
+      if (s.isFile() && rel && rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel)) found.push([f, real, s]);
+    } catch { /* gone, or a link that leads out of the game's folder */ }
+  }
+  return found;
+}
+
+// Whether an entry matches any file, without looking at them all.
+export function matchesFile(root, entry) {
+  try {
+    return filesOf(root, entry, 1).length > 0;
+  } catch {
+    return false;
+  }
+}
+
 function look(root, entry) {
   try {
-    const abs = path.resolve(root, entry);
-    const files = expand(root, isFolder(abs) ? entry + "/*" : entry).sort();
     const seen = [];
-    for (const f of files) {
-      if (isFolder(path.join(root, f))) continue;
+    for (const [f, real, s] of filesOf(root, entry)) {
       try {
-        seen.push(`${f} ${hashOf(fileInside(root, f))}`);
-      } catch { /* gone, locked, or outside the game's folder */ }
+        seen.push(`${f} ${hashOf(real, s)}`);
+      } catch { /* gone or locked */ }
     }
     return seen.length ? crypto.createHash("sha256").update(seen.join("\n")).digest("hex").slice(0, 16) : ABSENT;
   } catch {
@@ -65,9 +94,26 @@ function look(root, entry) {
   }
 }
 
+// What the board shows may be a moment old when looking takes long: then it is used
+// again for thirty times as long as it took, so that looking never fills the panel's time.
+const SLOW_MS = 50;
+const lately = new Map();    // root + entry -> { looks, until }
+function lookLately(root, entry) {
+  const key = root + "\n" + entry;
+  const old = lately.get(key);
+  if (old && performance.now() < old.until) return old.looks;
+  const from = performance.now();
+  const looks = look(root, entry);
+  const took = performance.now() - from;
+  if (took > SLOW_MS) lately.set(key, { looks, until: performance.now() + 30 * took });
+  else lately.delete(key);
+  return looks;
+}
+
 // { [entry]: what it looks like now }. Never throws: a worker is waiting for its job.
-export function lookAtInputs(root, inputs = []) {
-  return Object.fromEntries(inputs.map(entry => [entry, look(root, entry)]));
+// `fresh` for what is written down, such as with a sign-off or when a gate starts.
+export function lookAtInputs(root, inputs = [], { fresh = false } = {}) {
+  return Object.fromEntries(inputs.map(entry => [entry, fresh ? look(root, entry) : lookLately(root, entry)]));
 }
 
 // The files that a unit's gate consists of: `gate.files`, and the files of the game
@@ -78,7 +124,7 @@ export function gateFiles(root, gate) {
 }
 
 // What those look like now, as one text, or null when there are none to follow.
-export const gateLooks = (root, files = []) => (files.length ? JSON.stringify(lookAtInputs(root, files)) : null);
+export const gateLooks = (root, files = [], how) => (files.length ? JSON.stringify(lookAtInputs(root, files, how)) : null);
 
 // Why a step's result no longer counts: the inputs that changed since, and
 // whether the step's own tool ran since. null while the result is current, or

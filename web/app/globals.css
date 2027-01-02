@@ -289,9 +289,12 @@ ul.legend li { display: flex; align-items: center; gap: 9px; font-size: 12px; }
 
 /* two versions of one thing, side by side in a window */
 .versions { display: flex; flex-direction: column; gap: 10px; }
-.sidebyside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
-.sidebyside header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px; white-space: nowrap; overflow: hidden; }
-.sidebyside header .note { overflow: hidden; text-overflow: ellipsis; }
+.sidebyside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 16px; }
+/* heading, picture and button share their rows, so a long note on one side keeps the pictures level */
+.sidebyside > div { display: grid; grid-row: span 3; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); }
+.sidebyside header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+.sidebyside h4 { white-space: nowrap; }
+.sidebyside header .note { overflow-wrap: anywhere; }
 .compare {
   margin: auto; width: min(1280px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 32px); padding: 18px 22px; overflow-y: auto;
   background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 10px;
